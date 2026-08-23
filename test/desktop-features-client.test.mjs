@@ -251,7 +251,7 @@ test("registers the keyed settings card and desktop feature collection", () => {
   assert.equal(fixture.localeDisposed(), true);
 });
 
-test("loads faces, saves draft values, and reloads after success", async () => {
+test("loads faces and saves only changed values without reloading", async () => {
   const saved = [];
   const fixture = createFixture([
     featureEntry("alpha", {
@@ -293,11 +293,8 @@ test("loads faces, saves draft values, and reloads after success", async () => {
   findByClass(tree, "dduiFg_save").props.onClick();
   await flushPromises();
 
-  assert.deepEqual(saved, [
-    ["alpha", true],
-    ["beta", true],
-  ]);
-  assert.equal(fixture.reloadCount(), 1);
+  assert.deepEqual(saved, [["beta", true]]);
+  assert.equal(fixture.reloadCount(), 0);
   renderer.unmount();
 });
 
@@ -358,7 +355,7 @@ test("shows load and save failures without reloading", async () => {
   const failedLoadTree = loadRenderer.render();
   assert.equal(
     findByClass(failedLoadTree, "dduiFg_hint").props.children,
-    "loadFailed",
+    "itemLoadFailed",
   );
   loadRenderer.unmount();
 
@@ -385,7 +382,10 @@ test("shows load and save failures without reloading", async () => {
   await flushPromises();
   tree = saveRenderer.render();
 
-  assert.equal(findByClass(tree, "dduiFg_failed").props.children, "saveFailed");
+  assert.equal(
+    findByClass(tree, "dduiFg_failed").props.children,
+    "saveFailedItems",
+  );
   assert.equal(saveFailure.reloadCount(), 0);
   saveRenderer.unmount();
 });

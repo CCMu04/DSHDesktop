@@ -28,9 +28,9 @@
 
 内置插件随安装包分发，应用启动时自动部署并注册进 Web Profile（`~/.dsh/profiles/web`），无需用户手动安装。每个插件是**独立目录**，携带两半：
 
-| 半 | 文件 | 运行位置 | 职责 |
-| --- | --- | --- | --- |
-| host | `lib/index.js` | 后端 Node 进程（`dsh web`） | 开关持久化、提供 HTTP API |
+| 半     | 文件            | 运行位置                      | 职责                        |
+| ------ | --------------- | ----------------------------- | --------------------------- |
+| host   | `lib/index.js`  | 后端 Node 进程（`dsh web`）   | 开关持久化、提供 HTTP API   |
 | client | `lib/client.js` | 浏览器渲染进程（官方 Web UI） | 行为实现、UI 注入、开关读写 |
 
 ```
@@ -58,7 +58,7 @@ plugins/dsh-desktop-<name>/
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
@@ -67,10 +67,10 @@ plugins/dsh-desktop-<name>/
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-runtime",
-        "@deepseek-ai/dsh-client-ui-primitives"
-      ]
-    }
-  }
+        "@deepseek-ai/dsh-client-ui-primitives",
+      ],
+    },
+  },
 }
 ```
 
@@ -83,11 +83,11 @@ plugins/dsh-desktop-<name>/
 
 **原则**：插件功能或代码过多时，按功能拆成子文件，由主文件聚合加载。
 
-| 判定标准 | 说明 |
-|---|---|
-| 单文件 > 约 600 行 | 应拆分（超过即视为过载信号） |
-| 功能域清晰可切分 | 如 diff 渲染、目录树、预览器、配置卡片、事件监听——各自独立成文件 |
-| 有明显独立生命周期 | 如弹窗宿主、事件桥、状态机——应独立 |
+| 判定标准           | 说明                                                             |
+| ------------------ | ---------------------------------------------------------------- |
+| 单文件 > 约 600 行 | 应拆分（超过即视为过载信号）                                     |
+| 功能域清晰可切分   | 如 diff 渲染、目录树、预览器、配置卡片、事件监听——各自独立成文件 |
+| 有明显独立生命周期 | 如弹窗宿主、事件桥、状态机——应独立                               |
 
 **应**：按功能域拆分（如 `config.js` / `panel.js` / `viewers.js` / `dialog.js` / `locales.js` / `index.js`），主文件 `apply()` 聚合各模块安装函数；若沿用 `window.__ModuleLoader__` 单 bundle 结构，可用清晰的 `//#region` 分节替代物理拆分。
 
@@ -111,12 +111,12 @@ plugins/dsh-desktop-<name>/
 
 ### 4.1 各级正例
 
-| 级 | 用法示例 |
-|---|---|
-| ① | 聚合卡片 → `settings.plugin.item`（keyed，key = 宿主登记的 settings 命名空间）；功能开关条目 → `desktop.features.item` 数据接口；会话头按钮 → `conversation.session.header.utilities`；整框浮层 → `shell.overlay`；设置页 → `settings.section` |
-| ② | 聚合插件在注册条目的 `children` 声明子插槽，功能插件注册条目 + inject 数据接口 |
-| ③ | 预览复用官方 `MarkdownText` / `ReadBlock`；确认对话框复用官方 `RiskConfirmation`；剪贴板用官方 `writeClipboard` |
-| ④ | 不应出现正例——进入该级意味着前三级的约束已全部失败 |
+| 级  | 用法示例                                                                                                                                                                                                                                       |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ①   | 聚合卡片 → `settings.plugin.item`（keyed，key = 宿主登记的 settings 命名空间）；功能开关条目 → `desktop.features.item` 数据接口；会话头按钮 → `conversation.session.header.utilities`；整框浮层 → `shell.overlay`；设置页 → `settings.section` |
+| ②   | 聚合插件在注册条目的 `children` 声明子插槽，功能插件注册条目 + inject 数据接口                                                                                                                                                                 |
+| ③   | 预览复用官方 `MarkdownText` / `ReadBlock`；确认对话框复用官方 `RiskConfirmation`；剪贴板用官方 `writeClipboard`                                                                                                                                |
+| ④   | 不应出现正例——进入该级意味着前三级的约束已全部失败                                                                                                                                                                                             |
 
 ### 4.2 禁止事项（硬性）
 
@@ -175,7 +175,11 @@ export const DEFAULT_CONFIG = Object.freeze({ enabled: true });
 export function apply(ctx, config = {}) {
   const patchLayer =
     typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readOverrides(),
+  });
   const route = {
     kind: "exact",
     path: "/api/desktop-<name>/config",
@@ -245,17 +249,17 @@ ctx.slots.inject("desktop.features.item", () =>
   ctx.slots.register(
     {
       name: "desktop.features.item",
-      id: "<name>",          // 列表槽位必须提供 id
-      order: 10,             // 卡片内排列顺序
+      id: "<name>", // 列表槽位必须提供 id
+      order: 10, // 卡片内排列顺序
       locale: NS,
       inject: () => ({
-        load: () => loadConfig().then((c) => c.enabled),   // Promise<boolean>
-        save: (enabled) => saveConfig({ enabled }),        // Promise<boolean>
+        load: () => loadConfig().then((c) => c.enabled), // Promise<boolean>
+        save: (enabled) => saveConfig({ enabled }), // Promise<boolean>
         title: t("feature.title"),
         description: t("feature.description"),
       }),
     },
-    () => null,              // 该槽位不渲染组件
+    () => null, // 该槽位不渲染组件
   ),
 );
 ```
@@ -270,13 +274,15 @@ ctx.slots.inject("desktop.features.item", () =>
 - 启动收敛模式统一：先按默认（全开）安装 → 配置到达后 dispose 旧的并按真实配置重装；配置读取失败回退默认（全开），保证页面不因配置缺失缺功能：
 
 ```js
-const installFeature = (config) => { /* 按配置安装，返回 disposer 数组 */ };
+const installFeature = (config) => {
+  /* 按配置安装，返回 disposer 数组 */
+};
 let active = [];
 const applyConfig = (config) => {
   for (const dispose of active) dispose();
   active = installFeature(config);
 };
-applyConfig({ ...defaultConfig });                       // 先默认全开安装
+applyConfig({ ...defaultConfig }); // 先默认全开安装
 void loadConfig().then((config) => applyConfig(config)); // 配置到达后收敛重装
 ```
 
@@ -377,13 +383,9 @@ Copy-Item plugins\dsh-desktop-<name> "…\resources\plugins\" -Recurse -Force  #
 
 > 新增插件时**不要**预写指纹标记（否则应用启动认为已处理而跳过注册）；已注册插件的内容更新可用临时脚本（`test/redeploy-*.mjs`，用后删除）。
 
-### 未纳入安装包的插件（开发中）
+### 分发一致性
 
-开发中的插件（如 `dsh-desktop-browser`）可以保留在仓库 `plugins/` 下继续开发——`npm start` 开发模式仍会自动部署并注册它——但**默认不随安装包分发**：
-
-- `package.json` → `build.extraResources` 的 `plugins` 条目带 `filter: ["**/*", "!dsh-desktop-browser/**"]`，打包时排除该目录；被排除后安装版应用不会部署该插件（无卡片、无功能）；
-- 若插件带主进程模块（如 `browser-controller.mjs`），该模块仍须加入 `build.files` 打包（`main.mjs` 顶层 import 依赖它在安装包内存在），控制器实例化无副作用、命令无来源时不产生任何 UI；
-- 转正式时：移除 filter 排除项 → 该插件随下一版安装包分发。
+仓库中的 `plugins/dsh-desktop-*` 都必须随安装包分发并接受同一套契约、测试和文档门禁。未达到发布标准的实验功能应保留在独立分支，不应以“源码存在但安装包过滤”的半成品形态长期留在主分支。
 
 ### 开发期快速同步（直接改 builtin-plugins，绕过打包）
 

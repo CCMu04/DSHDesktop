@@ -4,8 +4,7 @@
  * 「右键菜单」功能增强的服务端：开关持久化（~/.dsh/desktop-context-menu.json），
  * 浏览器端通过 /api/desktop-context-menu/config 读写。
  *
- * 打开工作区目录不在此设路由：客户端直接调用官方 workspaces.openPath
- * （桌面壳各插件同款通道），失败时由客户端 toast 反馈。
+ * 工作区与会话右键菜单由官方 DSH 处理，本插件不设相关路由。
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -52,11 +51,7 @@ function writeOverrides(section) {
   mkdirSync(homeDir(), { recursive: true });
   const target = configPath();
   const temporaryPath = `${target}.${process.pid}.tmp`;
-  writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(section, null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(temporaryPath, `${JSON.stringify(section, null, 2)}\n`, "utf8");
   renameSync(temporaryPath, target);
 }
 
@@ -102,7 +97,11 @@ export function apply(ctx, config = {}) {
   const patchLayer =
     typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
   /** 生效配置：默认值 ← 插件行 config ← 用户开关文档。 */
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readOverrides(),
+  });
 
   const route = {
     kind: "exact",
@@ -152,4 +151,3 @@ export function apply(ctx, config = {}) {
     };
   }, "dsh-desktop-context-menu: config route");
 }
-

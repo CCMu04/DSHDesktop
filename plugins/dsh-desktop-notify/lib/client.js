@@ -313,10 +313,14 @@ window.__ModuleLoader__.load({
      * 「功能增强」卡片中的「完成提醒」数据接口（desktop.features.item）：
      * 只提供 load/save/title/description，开关渲染与保存由功能增强卡片统一完成。
      */
-    function notifyFeatureFace(t) {
+    function notifyFeatureFace(t, applyConfig) {
       return {
         load: () => loadNotifyConfig().then((config) => config.enabled),
-        save: (enabled) => saveNotifyConfig({ enabled }),
+        save: async (enabled) => {
+          const accepted = await saveNotifyConfig({ enabled });
+          if (accepted) applyConfig({ enabled });
+          return accepted;
+        },
         title: t("feature.title"),
         description: t("feature.description"),
       };
@@ -381,7 +385,7 @@ window.__ModuleLoader__.load({
             id: "notify",
             order: 40,
             locale: NS,
-            inject: () => notifyFeatureFace(t),
+            inject: () => notifyFeatureFace(t, applyConfig),
           },
           // 该槽位由「功能增强」卡片消费数据接口，不渲染组件。
           () => null,

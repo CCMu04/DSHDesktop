@@ -1350,7 +1350,11 @@ window.__ModuleLoader__.load({
             locale: NS,
             inject: () => ({
               load: () => loadGitConfig().then((config) => config.enabled),
-              save: (enabled) => saveGitConfig(enabled),
+              save: async (enabled) => {
+                const accepted = await saveGitConfig(enabled);
+                if (accepted) applyConfig({ enabled });
+                return accepted;
+              },
               title: t("feature.title"),
               description: t("feature.description"),
             }),

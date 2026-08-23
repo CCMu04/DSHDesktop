@@ -4,7 +4,10 @@
  * 调度的「插件设置」页（dsh-client-ui-settings-plugins 的 configurable tab）能
  * 配对并渲染本组卡片。卡片是聚合开关板，不编辑自有字段，schema 为空即可。
  */
-import { installSettingsSection, settingsNamespace } from "@deepseek-ai/dsh-settings";
+import {
+  installSettingsSection,
+  settingsNamespace,
+} from "@deepseek-ai/dsh-settings";
 import z from "@deepseek-ai/schemastery";
 
 /** 本插件的设置命名空间：也是 client 端 settings.plugin.item 卡片注册的 key。 */

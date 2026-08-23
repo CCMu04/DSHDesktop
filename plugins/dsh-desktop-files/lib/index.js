@@ -9,8 +9,6 @@
  *   /api/desktop-files/text            — GET 读取文本 / POST 原子写入（≤ 2 MiB）
  *   /api/desktop-files/file            — GET 媒体文件（图片/PDF，≤ 10 MiB，
  *                                        音视频 Range 流式）
- *   /api/desktop-files/reveal          — POST 在资源管理器中打开文件所在目录
- *   /api/desktop-files/open-external   — POST 用系统默认应用打开文件
  *
  * 安全模型：
  *   - 每个请求必须携带 session；host 端从 ctx.sessions 取该会话的
@@ -20,7 +18,6 @@
  *   - 目录树过滤常见依赖/缓存/构建/版本库目录与隐藏条目；
  *   - 大小上限与内容类型白名单，杜绝越界与任意类型读取。
  */
-import { spawn } from "node:child_process";
 import {
   createReadStream,
   existsSync,
@@ -33,7 +30,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, resolve as pathResolve, sep } from "node:path";
+import {
+  basename,
+  extname,
+  join,
+  resolve as pathResolve,
+  sep,
+} from "node:path";
+
+//#region 常量、持久化与安全路径工具
 
 /** Stable cordis plugin name (matches the bundle patch insert id). */
 export const name = "dsh-desktop-files";
@@ -115,12 +120,49 @@ function isStreamableMedia(mime) {
 
 /** 文本文件扩展名（text 接口可读）。 */
 const TEXT_EXTENSIONS = new Set([
-  ".md", ".markdown", ".mdx", ".txt", ".log", ".json", ".yml", ".yaml",
-  ".toml", ".ini", ".cfg", ".conf", ".xml", ".css", ".scss", ".less",
-  ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".rb", ".go",
-  ".rs", ".java", ".c", ".h", ".cpp", ".hpp", ".cs", ".php", ".sh",
-  ".bash", ".ps1", ".sql", ".vue", ".svelte", ".gitignore", ".env",
-  ".html", ".htm",
+  ".md",
+  ".markdown",
+  ".mdx",
+  ".txt",
+  ".log",
+  ".json",
+  ".yml",
+  ".yaml",
+  ".toml",
+  ".ini",
+  ".cfg",
+  ".conf",
+  ".xml",
+  ".css",
+  ".scss",
+  ".less",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".jsx",
+  ".py",
+  ".rb",
+  ".go",
+  ".rs",
+  ".java",
+  ".c",
+  ".h",
+  ".cpp",
+  ".hpp",
+  ".cs",
+  ".php",
+  ".sh",
+  ".bash",
+  ".ps1",
+  ".sql",
+  ".vue",
+  ".svelte",
+  ".gitignore",
+  ".env",
+  ".html",
+  ".htm",
 ]);
 
 /** 持久化目录（$DSH_HOME 或 ~/.dsh）。 */
@@ -152,11 +194,7 @@ function writeOverrides(section) {
   mkdirSync(filesHomeDir(), { recursive: true });
   const target = configPath();
   const temporaryPath = `${target}.${process.pid}.tmp`;
-  writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(section, null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(temporaryPath, `${JSON.stringify(section, null, 2)}\n`, "utf8");
   renameSync(temporaryPath, target);
 }
 
@@ -220,9 +258,7 @@ function sessionCwd(ctx, sessionId) {
 
 /** 路径是否位于根目录内（或等于根目录）。 */
 function isWithin(rootReal, targetReal) {
-  return (
-    targetReal === rootReal || targetReal.startsWith(rootReal + sep)
-  );
+  return targetReal === rootReal || targetReal.startsWith(rootReal + sep);
 }
 
 /** realpath 最近存在的祖先（写入目标可能尚不存在）。 */
@@ -412,72 +448,19 @@ function parseRange(header, size) {
   return { start, end, length: end - start + 1 };
 }
 
-/** 最近一次 reveal 时间戳（节流：避免连点反复 spawn 系统进程）。 */
-let lastRevealAt = 0;
+//#endregion
 
-/**
- * 用系统默认方式打开目标路径（文件 → 关联应用；目录 → 文件管理器）。
- * Windows 用 cmd /c start（ShellExecute 路径，等效双击）——实测结论：
- * 从本宿主进程 spawn powershell.exe 执行 Invoke-Item（官方 openPath
- * 的底层命令）不弹窗，而 cmd start 可正常弹窗。macOS open（reveal 用
- * -R 在 Finder 中定位）；Linux xdg-open。GUI 进程分离运行，不阻塞。
- * 返回 Promise<boolean>：spawn 失败 → false。
- */
-function systemOpen(abs, reveal = false) {
-  const now = Date.now();
-  if (now - lastRevealAt < 500) return Promise.resolve(true); // 节流
-  lastRevealAt = now;
-  return new Promise((resolvePromise) => {
-    let child;
-    if (process.platform === "win32") {
-      const cmd = join(
-        process.env.SystemRoot ?? "C:\\Windows",
-        "System32",
-        "cmd.exe",
-      );
-      child = spawn(cmd, ["/c", "start", "", reveal ? dirname(abs) : abs], {
-        detached: true,
-        stdio: "ignore",
-      });
-    } else if (process.platform === "darwin") {
-      child = spawn("open", reveal ? ["-R", abs] : [abs], {
-        detached: true,
-        stdio: "ignore",
-      });
-    } else {
-      child = spawn("xdg-open", [reveal ? dirname(abs) : abs], {
-        detached: true,
-        stdio: "ignore",
-      });
-    }
-    const timer = setTimeout(() => {
-      // 500ms 内未报错也未退出：视为已成功唤起（GUI 进程可能常驻）。
-      resolvePromise(true);
-    }, 500);
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      console.error("[dsh-desktop-files] spawn failed:", error.message);
-      resolvePromise(false);
-    });
-    child.once("exit", () => {
-      clearTimeout(timer);
-      resolvePromise(true);
-    });
-    child.unref();
-  });
-}
-
-/**
- * 注册路由：2 个 exact（config/reveal）+ 3 个 prefix（tree/text/file）。
- * reveal 接口：路径经 cwd 白名单校验后，用官方同款命令在资源管理器中
- * 打开文件所在目录（官方 workspaces.openPath 只接受已注册工作区路径，
- * 本接口覆盖任意 cwd 内文件场景）。
- */
+//#region Cordis 路由注册
+/** 注册路由：1 个 exact（config）+ 3 个 prefix（tree/text/file）。 */
 export function apply(ctx, config = {}) {
   const patchLayer =
     typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
   /** 生效配置：默认值 ← 插件行 config ← 用户开关文档。 */
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readOverrides(),
+  });
 
   /** 从请求解析 session + path，并解析出 cwd 与安全路径。 */
   function resolveRequest(reqUrl, requiredPath = true) {
@@ -501,7 +484,11 @@ export function apply(ctx, config = {}) {
   /** 统一错误响应。 */
   function respondError(res, error) {
     const status =
-      typeof error?.status === "number" ? error.status : error?.code === "ENOENT" ? 404 : 500;
+      typeof error?.status === "number"
+        ? error.status
+        : error?.code === "ENOENT"
+          ? 404
+          : 500;
     json(res, status, {
       ok: false,
       error: error instanceof Error ? error.message : String(error),
@@ -608,15 +595,24 @@ export function apply(ctx, config = {}) {
               const requested =
                 typeof body?.path === "string" ? body.path : null;
               if (sessionId === null || requested === null) {
-                json(res, 400, { ok: false, error: "session-or-path-required" });
+                json(res, 400, {
+                  ok: false,
+                  error: "session-or-path-required",
+                });
                 return;
               }
               const cwd = sessionCwd(ctx, sessionId);
               if (cwd === null) {
-                json(res, 400, { ok: false, error: "session-or-cwd-unavailable" });
+                json(res, 400, {
+                  ok: false,
+                  error: "session-or-cwd-unavailable",
+                });
                 return;
               }
-              json(res, 200, { ok: true, ...writeText(cwd, requested, body?.content) });
+              json(res, 200, {
+                ok: true,
+                ...writeText(cwd, requested, body?.content),
+              });
             } catch (error) {
               respondError(res, error);
             }
@@ -699,132 +695,17 @@ export function apply(ctx, config = {}) {
     },
   };
 
-  const revealRoute = {
-    kind: "exact",
-    path: "/api/desktop-files/reveal",
-    handler: (req, res) => {
-      if (req.method !== "POST") {
-        json(res, 405, { ok: false, error: "method-not-allowed" });
-        return;
-      }
-      readJsonBody(req).then(
-        async (body) => {
-          try {
-            const sessionId =
-              typeof body?.session === "string" ? body.session : null;
-            const requested = typeof body?.path === "string" ? body.path : null;
-            if (sessionId === null || requested === null) {
-              json(res, 400, { ok: false, error: "session-or-path-required" });
-              return;
-            }
-            const cwd = sessionCwd(ctx, sessionId);
-            if (cwd === null) {
-              json(res, 400, { ok: false, error: "session-or-cwd-unavailable" });
-              return;
-            }
-            // reveal 只是「在资源管理器中打开文件所在目录」，无读写副作用，
-            // 因此不做 cwd 白名单限制（非本工作区的文件也能打开其目录）；
-            // 但要求路径存在，防止无意义调用。
-            const abs = pathResolve(cwd, requested);
-            const exists = existsSync(abs);
-            if (!exists) {
-              console.error(
-                "[dsh-desktop-files] reveal not found:",
-                JSON.stringify({ requested, abs, cwd }),
-              );
-              json(res, 404, { ok: false, error: "path-not-found" });
-              return;
-            }
-            const revealed = await systemOpen(abs, true);
-            if (!revealed) {
-              json(res, 500, { ok: false, error: "reveal-spawn-failed" });
-              return;
-            }
-            json(res, 200, { ok: true, path: abs });
-          } catch (error) {
-            respondError(res, error);
-          }
-        },
-        (error) => {
-          json(res, 400, {
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        },
-      );
-    },
-  };
-
-  const openExternalRoute = {
-    kind: "exact",
-    path: "/api/desktop-files/open-external",
-    handler: (req, res) => {
-      if (req.method !== "POST") {
-        json(res, 405, { ok: false, error: "method-not-allowed" });
-        return;
-      }
-      readJsonBody(req).then(
-        async (body) => {
-          try {
-            const sessionId =
-              typeof body?.session === "string" ? body.session : null;
-            const requested = typeof body?.path === "string" ? body.path : null;
-            if (sessionId === null || requested === null) {
-              json(res, 400, { ok: false, error: "session-or-path-required" });
-              return;
-            }
-            const cwd = sessionCwd(ctx, sessionId);
-            if (cwd === null) {
-              json(res, 400, { ok: false, error: "session-or-cwd-unavailable" });
-              return;
-            }
-            // 用系统默认应用打开文件（用户显式点击按钮触发，与 reveal
-            // 同级信任）：不设 cwd 白名单，但要求路径存在。
-            const abs = pathResolve(cwd, requested);
-            const exists = existsSync(abs);
-            if (!exists) {
-              console.error(
-                "[dsh-desktop-files] open-external not found:",
-                JSON.stringify({ requested, abs, cwd }),
-              );
-              json(res, 404, { ok: false, error: "path-not-found" });
-              return;
-            }
-            const opened = await systemOpen(abs, false);
-            if (!opened) {
-              json(res, 500, { ok: false, error: "open-spawn-failed" });
-              return;
-            }
-            json(res, 200, { ok: true, path: abs });
-          } catch (error) {
-            respondError(res, error);
-          }
-        },
-        (error) => {
-          json(res, 400, {
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        },
-      );
-    },
-  };
-
   ctx.effect(() => {
     const disposeConfig = ctx.webServer.register(configRoute);
     const disposeTree = ctx.webServer.register(treeRoute);
     const disposeText = ctx.webServer.register(textRoute);
     const disposeFile = ctx.webServer.register(fileRoute);
-    const disposeReveal = ctx.webServer.register(revealRoute);
-    const disposeOpenExternal = ctx.webServer.register(openExternalRoute);
     return () => {
       disposeConfig();
       disposeTree();
       disposeText();
       disposeFile();
-      disposeReveal();
-      disposeOpenExternal();
     };
-  }, "dsh-desktop-files: config, tree, text, file, reveal and open-external routes");
+  }, "dsh-desktop-files: config, tree, text and file routes");
 }
-
+//#endregion

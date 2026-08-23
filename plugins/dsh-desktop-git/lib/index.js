@@ -35,6 +35,8 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, resolve as pathResolve, sep } from "node:path";
 
+//#region 常量、Git 执行与解析工具
+
 /** 开关默认值（插件行 config 与用户开关文档可覆盖 enabled）。 */
 export const DEFAULT_CONFIG = Object.freeze({ enabled: true });
 
@@ -126,11 +128,7 @@ function writeOverrides(section) {
   mkdirSync(gitHomeDir(), { recursive: true });
   const target = configPath();
   const temporaryPath = `${target}.${process.pid}.tmp`;
-  writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(section, null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(temporaryPath, `${JSON.stringify(section, null, 2)}\n`, "utf8");
   renameSync(temporaryPath, target);
 }
 
@@ -192,9 +190,7 @@ function sessionCwd(ctx, sessionId) {
 
 /** 路径是否位于根目录内（或等于根目录）。 */
 function isWithin(rootReal, targetReal) {
-  return (
-    targetReal === rootReal || targetReal.startsWith(rootReal + sep)
-  );
+  return targetReal === rootReal || targetReal.startsWith(rootReal + sep);
 }
 
 /** realpath 最近存在的祖先（目标可能尚不存在）。 */
@@ -371,9 +367,7 @@ async function readDiff(cwd, relPath, staged) {
   const truncated = Buffer.byteLength(content, "utf8") > DIFF_LIMIT_BYTES;
   return {
     binary: false,
-    content: truncated
-      ? content.slice(0, DIFF_LIMIT_BYTES)
-      : content,
+    content: truncated ? content.slice(0, DIFF_LIMIT_BYTES) : content,
     truncated,
   };
 }
@@ -417,11 +411,18 @@ function requireGitOk(result, label) {
  * 注册路由：1 个 exact（config）+ 6 个 prefix（status/diff/log）+ 4 个
  * POST（stage/unstage/commit/restore）。路径经会话 cwd 白名单校验。
  */
+//#endregion
+
+//#region Cordis 路由注册
 export function apply(ctx, config = {}) {
   const patchLayer =
     typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
   /** 生效配置：默认值 ← 插件行 config ← 用户开关文档。 */
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readOverrides(),
+  });
 
   /** 从请求解析 session + path，并解析出 cwd 与安全路径。 */
   function resolveRequest(reqUrl, requiredPath = false) {
@@ -445,7 +446,11 @@ export function apply(ctx, config = {}) {
   /** 统一错误响应。 */
   function respondError(res, error) {
     const status =
-      typeof error?.status === "number" ? error.status : error?.code === "ENOENT" ? 404 : 500;
+      typeof error?.status === "number"
+        ? error.status
+        : error?.code === "ENOENT"
+          ? 404
+          : 500;
     json(res, status, {
       ok: false,
       error: error instanceof Error ? error.message : String(error),
@@ -593,7 +598,10 @@ export function apply(ctx, config = {}) {
               }
               const cwd = sessionCwd(ctx, sessionId);
               if (cwd === null) {
-                json(res, 400, { ok: false, error: "session-or-cwd-unavailable" });
+                json(res, 400, {
+                  ok: false,
+                  error: "session-or-cwd-unavailable",
+                });
                 return;
               }
               const result = await perform(cwd, body);
@@ -622,67 +630,88 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  const stageRoute = makePostRoute("/api/desktop-git/stage", async (cwd, body) => {
-    const repoDir = resolveRepoDir(cwd, body?.repo);
-    await requireGitRepo(repoDir);
-    if (typeof body?.path === "string" && body.path !== "") {
-      const { abs } = resolveWithinCwd(repoDir, body.path);
-      requireGitOk(await runGit(repoDir, ["add", "--", gitRelPath(repoDir, abs)]), "add");
-    } else {
-      requireGitOk(await runGit(repoDir, ["add", "-A"]), "add");
-    }
-    return {};
-  });
+  const stageRoute = makePostRoute(
+    "/api/desktop-git/stage",
+    async (cwd, body) => {
+      const repoDir = resolveRepoDir(cwd, body?.repo);
+      await requireGitRepo(repoDir);
+      if (typeof body?.path === "string" && body.path !== "") {
+        const { abs } = resolveWithinCwd(repoDir, body.path);
+        requireGitOk(
+          await runGit(repoDir, ["add", "--", gitRelPath(repoDir, abs)]),
+          "add",
+        );
+      } else {
+        requireGitOk(await runGit(repoDir, ["add", "-A"]), "add");
+      }
+      return {};
+    },
+  );
 
-  const unstageRoute = makePostRoute("/api/desktop-git/unstage", async (cwd, body) => {
-    const repoDir = resolveRepoDir(cwd, body?.repo);
-    await requireGitRepo(repoDir);
-    if (typeof body?.path === "string" && body.path !== "") {
+  const unstageRoute = makePostRoute(
+    "/api/desktop-git/unstage",
+    async (cwd, body) => {
+      const repoDir = resolveRepoDir(cwd, body?.repo);
+      await requireGitRepo(repoDir);
+      if (typeof body?.path === "string" && body.path !== "") {
+        const { abs } = resolveWithinCwd(repoDir, body.path);
+        requireGitOk(
+          await runGit(repoDir, [
+            "restore",
+            "--staged",
+            "--",
+            gitRelPath(repoDir, abs),
+          ]),
+          "unstage",
+        );
+      } else {
+        // 无路径：取消全部暂存（仅动 index，安全）。
+        requireGitOk(await runGit(repoDir, ["reset"]), "unstage");
+      }
+      return {};
+    },
+  );
+
+  const commitRoute = makePostRoute(
+    "/api/desktop-git/commit",
+    async (cwd, body) => {
+      const message =
+        typeof body?.message === "string" ? body.message.trim() : "";
+      if (message.length === 0) {
+        const error = new Error("commit-message-required");
+        error.status = 400;
+        throw error;
+      }
+      if (message.length > 10000) {
+        const error = new Error("commit-message-too-long");
+        error.status = 413;
+        throw error;
+      }
+      const repoDir = resolveRepoDir(cwd, body?.repo);
+      await requireGitRepo(repoDir);
+      requireGitOk(await runGit(repoDir, ["commit", "-m", message]), "commit");
+      return {};
+    },
+  );
+
+  const restoreRoute = makePostRoute(
+    "/api/desktop-git/restore",
+    async (cwd, body) => {
+      if (typeof body?.path !== "string" || body.path === "") {
+        const error = new Error("path-required");
+        error.status = 400;
+        throw error;
+      }
+      const repoDir = resolveRepoDir(cwd, body?.repo);
+      await requireGitRepo(repoDir);
       const { abs } = resolveWithinCwd(repoDir, body.path);
       requireGitOk(
-        await runGit(repoDir, ["restore", "--staged", "--", gitRelPath(repoDir, abs)]),
-        "unstage",
+        await runGit(repoDir, ["restore", "--", gitRelPath(repoDir, abs)]),
+        "restore",
       );
-    } else {
-      // 无路径：取消全部暂存（仅动 index，安全）。
-      requireGitOk(await runGit(repoDir, ["reset"]), "unstage");
-    }
-    return {};
-  });
-
-  const commitRoute = makePostRoute("/api/desktop-git/commit", async (cwd, body) => {
-    const message = typeof body?.message === "string" ? body.message.trim() : "";
-    if (message.length === 0) {
-      const error = new Error("commit-message-required");
-      error.status = 400;
-      throw error;
-    }
-    if (message.length > 10000) {
-      const error = new Error("commit-message-too-long");
-      error.status = 413;
-      throw error;
-    }
-    const repoDir = resolveRepoDir(cwd, body?.repo);
-    await requireGitRepo(repoDir);
-    requireGitOk(await runGit(repoDir, ["commit", "-m", message]), "commit");
-    return {};
-  });
-
-  const restoreRoute = makePostRoute("/api/desktop-git/restore", async (cwd, body) => {
-    if (typeof body?.path !== "string" || body.path === "") {
-      const error = new Error("path-required");
-      error.status = 400;
-      throw error;
-    }
-    const repoDir = resolveRepoDir(cwd, body?.repo);
-    await requireGitRepo(repoDir);
-    const { abs } = resolveWithinCwd(repoDir, body.path);
-    requireGitOk(
-      await runGit(repoDir, ["restore", "--", gitRelPath(repoDir, abs)]),
-      "restore",
-    );
-    return {};
-  });
+      return {};
+    },
+  );
 
   ctx.effect(() => {
     const disposers = [
@@ -701,3 +730,4 @@ export function apply(ctx, config = {}) {
     };
   }, "dsh-desktop-git: config, repos, status, diff, log, stage, unstage, commit and restore routes");
 }
+//#endregion

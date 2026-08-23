@@ -13,42 +13,61 @@
  *   - ELECTRON_BUILDER_BINARIES_MIRROR       → electron-builder-binaries 镜像
  * 已设置的环境变量永远优先（想用 GitHub 直连或其他镜像时自行设置即可）。
  */
-import { spawnSync } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const shellDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const shellDirectory = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 
-const ELECTRON_MIRROR_DEFAULT = 'https://registry.npmmirror.com/-/binary/electron/'
-const BINARIES_MIRROR_DEFAULT = 'https://registry.npmmirror.com/-/binary/electron-builder-binaries/'
+const ELECTRON_MIRROR_DEFAULT =
+  "https://registry.npmmirror.com/-/binary/electron/";
+const BINARIES_MIRROR_DEFAULT =
+  "https://registry.npmmirror.com/-/binary/electron-builder-binaries/";
 
 if (!process.env.ELECTRON_MIRROR) {
-  process.env.ELECTRON_MIRROR = ELECTRON_MIRROR_DEFAULT
-  console.log(`[electron-builder] ELECTRON_MIRROR unset; using ${ELECTRON_MIRROR_DEFAULT}`)
+  process.env.ELECTRON_MIRROR = ELECTRON_MIRROR_DEFAULT;
+  console.log(
+    `[electron-builder] ELECTRON_MIRROR unset; using ${ELECTRON_MIRROR_DEFAULT}`,
+  );
 } else {
-  console.log(`[electron-builder] ELECTRON_MIRROR=${process.env.ELECTRON_MIRROR}`)
+  console.log(
+    `[electron-builder] ELECTRON_MIRROR=${process.env.ELECTRON_MIRROR}`,
+  );
 }
 if (!process.env.ELECTRON_BUILDER_BINARIES_MIRROR) {
-  process.env.ELECTRON_BUILDER_BINARIES_MIRROR = BINARIES_MIRROR_DEFAULT
-  console.log(`[electron-builder] ELECTRON_BUILDER_BINARIES_MIRROR unset; using ${BINARIES_MIRROR_DEFAULT}`)
+  process.env.ELECTRON_BUILDER_BINARIES_MIRROR = BINARIES_MIRROR_DEFAULT;
+  console.log(
+    `[electron-builder] ELECTRON_BUILDER_BINARIES_MIRROR unset; using ${BINARIES_MIRROR_DEFAULT}`,
+  );
 } else {
-  console.log(`[electron-builder] ELECTRON_BUILDER_BINARIES_MIRROR=${process.env.ELECTRON_BUILDER_BINARIES_MIRROR}`)
+  console.log(
+    `[electron-builder] ELECTRON_BUILDER_BINARIES_MIRROR=${process.env.ELECTRON_BUILDER_BINARIES_MIRROR}`,
+  );
 }
 
 const cliEntry = path.join(
   shellDirectory,
-  'node_modules',
-  'electron-builder',
-  'out',
-  'cli',
-  'cli.js',
-)
-const result = spawnSync(process.execPath, [cliEntry, ...process.argv.slice(2)], {
-  cwd: shellDirectory,
-  stdio: 'inherit',
-})
+  "node_modules",
+  "electron-builder",
+  "out",
+  "cli",
+  "cli.js",
+);
+const result = spawnSync(
+  process.execPath,
+  [cliEntry, ...process.argv.slice(2)],
+  {
+    cwd: shellDirectory,
+    stdio: "inherit",
+  },
+);
 if (result.error) {
-  console.error(`[electron-builder] failed to spawn electron-builder: ${result.error.message}`)
-  process.exit(1)
+  console.error(
+    `[electron-builder] failed to spawn electron-builder: ${result.error.message}`,
+  );
+  process.exit(1);
 }
-process.exit(result.status ?? 0)
+process.exit(result.status ?? 0);

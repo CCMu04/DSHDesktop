@@ -2,7 +2,7 @@
  * dsh-desktop-features — browser half.
  *
  * 「功能增强」聚合卡片：在插件配置页（settings.plugin.item）渲染一张分组
- * 卡片，结构完全对齐「视觉增强」卡片（dsh-desktop-ui 的 DesktopUiConfigCard）：
+ * 卡片，统一收纳各桌面功能插件的开关：
  * 头部（名称 + 描述 + 箭头）+ 字段行（每个功能增强一行开关）+ 底部统一
  * 「重置 / 保存」。
  *
@@ -67,20 +67,30 @@ window.__ModuleLoader__.load({
           const entries = features.entries();
           Promise.all(
             entries.map(async (entry) => {
-              const face = entry.inject();
-              const value =
-                typeof face?.load === "function" ? await face.load() : true;
-              return {
-                id: entry.options?.id ?? "",
-                title:
-                  typeof face?.title === "string"
-                    ? face.title
-                    : entry.options?.id ?? "",
-                description:
-                  typeof face?.description === "string" ? face.description : "",
-                face,
-                value,
-              };
+              const id = entry.options?.id ?? "";
+              try {
+                const face = entry.inject();
+                const value =
+                  typeof face?.load === "function" ? await face.load() : true;
+                return {
+                  id,
+                  title: typeof face?.title === "string" ? face.title : id,
+                  description:
+                    typeof face?.description === "string" ? face.description : "",
+                  face,
+                  value,
+                  unavailable: false,
+                };
+              } catch {
+                return {
+                  id,
+                  title: id,
+                  description: t("itemLoadFailed"),
+                  face: null,
+                  value: false,
+                  unavailable: true,
+                };
+              }
             }),
           ).then((rows) => {
             if (!current) return;
@@ -91,9 +101,6 @@ window.__ModuleLoader__.load({
                 rows.map((row) => [row.id, row.value]),
               ),
             });
-          }, () => {
-            if (current)
-              setState((snapshot) => ({ ...snapshot, status: "error" }));
           });
         };
         reload();
@@ -137,17 +144,39 @@ window.__ModuleLoader__.load({
         }
         setSaving(true);
         setFailed(null);
-        Promise.all(
-          state.rows.map(async (row) => {
-            if (typeof row.face?.save === "function") {
-              await row.face.save(state.draft[row.id]);
-            }
+        const changed = state.rows.filter(
+          (row) => !row.unavailable && state.draft[row.id] !== row.value,
+        );
+        Promise.allSettled(
+          changed.map(async (row) => {
+            if (typeof row.face?.save !== "function") throw new Error("save-unavailable");
+            const accepted = await row.face.save(state.draft[row.id]);
+            if (accepted === false) throw new Error("save-rejected");
+            return row.id;
           }),
-        ).then(() => {
-          globalThis.location.reload();
-        }, () => {
+        ).then((results) => {
+          const succeeded = new Set(
+            results.flatMap((result) =>
+              result.status === "fulfilled" ? [result.value] : [],
+            ),
+          );
+          const failedIds = changed
+            .filter((row) => !succeeded.has(row.id))
+            .map((row) => row.title);
+          setState((snapshot) => ({
+            ...snapshot,
+            rows: snapshot.rows.map((row) =>
+              succeeded.has(row.id)
+                ? { ...row, value: snapshot.draft[row.id] }
+                : row,
+            ),
+          }));
           setSaving(false);
-          setFailed(t("saveFailed"));
+          setFailed(
+            failedIds.length === 0
+              ? null
+              : t("saveFailedItems", { items: failedIds.join(", ") }),
+          );
         });
       };
       /** 是否存在未保存的修改（保存按钮的启用条件）。 */
@@ -238,6 +267,7 @@ window.__ModuleLoader__.load({
                                         type: "checkbox",
                                         checked:
                                           state.draft[row.id] === true,
+                                        disabled: row.unavailable || saving,
                                         onChange: () => {
                                           toggle(row.id);
                                         },
@@ -294,12 +324,14 @@ window.__ModuleLoader__.load({
       description: "需要单独开关的功能增强，展开后逐个配置",
       loading: "正在读取配置…",
       loadFailed: "无法读取功能增强配置。",
+      itemLoadFailed: "该功能暂时无法读取，其他开关仍可使用。",
       enabled: "已启用",
       disabled: "已停用",
       save: "保存",
       saving: "保存中…",
       reset: "重置",
       saveFailed: "保存失败，请重试。",
+      saveFailedItems: "以下功能保存失败：{items}",
     };
     const en = {
       title: "Feature enhancements",
@@ -307,12 +339,14 @@ window.__ModuleLoader__.load({
         "Feature enhancements with individual switches; expand to configure",
       loading: "Reading configuration…",
       loadFailed: "Could not read the feature enhancement configuration.",
+      itemLoadFailed: "This feature is unavailable; the other switches remain usable.",
       enabled: "Enabled",
       disabled: "Disabled",
       save: "Save",
       saving: "Saving…",
       reset: "Reset",
       saveFailed: "Save failed, please try again.",
+      saveFailedItems: "Could not save: {items}",
     };
     //#endregion
 

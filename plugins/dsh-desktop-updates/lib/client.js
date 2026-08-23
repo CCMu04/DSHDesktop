@@ -18,7 +18,6 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     let react_jsx_runtime = require("react/jsx-runtime");
     let react = require("react");
-    let react_dom = require("react-dom");
     let _deepseek_ai_dsh_client_runtime_client = require("@deepseek-ai/dsh-client-runtime/client");
     let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
@@ -74,13 +73,10 @@ window.__ModuleLoader__.load({
       ".dduiU_section{width:100%;max-width:760px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:16px;display:flex}.dduiU_block{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-3);border-radius:12px;flex-direction:column;gap:12px;padding:14px 16px;display:flex}.dduiU_row{align-items:center;justify-content:space-between;gap:12px;display:flex}.dduiU_rowLabel{color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:1.5}.dduiU_rowValue{color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.5}.dduiU_hint{color:var(--dsw-alias-label-tertiary);margin:0;font-size:12px;line-height:1.5}@keyframes dduiU_fadeIn{from{opacity:0}}@keyframes dduiU_progressFlow{0%{background-position:0 0}100%{background-position:24px 0}}.dduiU_dlgOverlay{position:fixed;inset:0;z-index:3000;display:none;align-items:center;justify-content:center;padding:24px;animation:dduiU_fadeIn .15s ease-out}.dduiU_dlgMask{position:absolute;inset:0;background:rgba(0,0,0,.24);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}.dduiU_dlgPanel{position:relative;z-index:1;display:flex;flex-direction:column;gap:14px;width:min(400px,100%);max-height:calc(100vh - 48px);overflow:auto;box-sizing:border-box;padding:22px 24px 24px;border-radius:24px;border:1px solid var(--dsw-alias-border-inverted);background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-shadow-lv3);color:var(--dsw-alias-label-primary);font-size:14px}.dduiU_dlgHeader{display:flex;align-items:center;justify-content:space-between;gap:8px}.dduiU_dlgTitle{margin:0;font-size:16px;line-height:24px;font-weight:500;color:var(--dsw-alias-label-primary)}.dduiU_dlgClose{flex:none;width:28px;height:28px;border:none;border-radius:8px;background:transparent;cursor:pointer;color:var(--dsw-alias-label-secondary);font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center}.dduiU_dlgClose:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.dduiU_dlgVersionRow{display:flex;align-items:center;gap:8px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-secondary)}.dduiU_dlgVersionRow .dduiU_dlgArrow{color:var(--dsw-alias-label-tertiary)}.dduiU_dlgVersionRow .dduiU_dlgNew{color:var(--dsw-alias-state-info-primary,#3b82f6);font-weight:600}.dduiU_dlgDesc{margin:0;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);word-break:break-word}.dduiU_dlgNotes{max-height:180px;overflow:auto;box-sizing:border-box;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);font-size:13px;line-height:1.6;word-break:break-word}.dduiU_dlgNotes a{color:var(--dsw-alias-state-info-primary,#3b82f6);text-decoration:none}.dduiU_dlgNotes a:hover{text-decoration:underline}.dduiU_dlgNotes ul{margin:4px 0;padding-left:20px}.dduiU_dlgNotes li{margin:2px 0}.dduiU_dlgNotes p{margin:4px 0}.dduiU_dlgNotes h1,.dduiU_dlgNotes h2,.dduiU_dlgNotes h3{font-size:14px;font-weight:600;margin:8px 0 4px}.dduiU_dlgNotes h4,.dduiU_dlgNotes h5,.dduiU_dlgNotes h6{font-size:13px;font-weight:600;margin:6px 0 4px}.dduiU_dlgNotes code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:4px;padding:1px 4px}.dduiU_dlgNotes hr{border:none;border-top:1px solid var(--dsw-alias-border-l2);margin:8px 0}.dduiU_dlgBody{display:flex;flex-direction:column;min-width:0;gap:10px}.dduiU_dlgFooter{display:flex;align-items:center;justify-content:flex-end;gap:8px}.dduiU_dlgBtn{height:36px;padding:0 16px;border-radius:12px;font-size:14px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);transition:background .12s ease-out}.dduiU_dlgBtn:hover{background:var(--dsw-alias-interactive-bg-hover)}.dduiU_dlgBtnPrimary{background:var(--dsw-alias-button-elevated-fill);border:1px solid transparent;color:var(--dsw-alias-label-primary);transition:filter .12s ease-out}.dduiU_dlgBtnPrimary:hover{filter:brightness(1.08);background:var(--dsw-alias-button-elevated-fill)}.dduiU_dlgProgress{height:6px;border-radius:3px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}.dduiU_dlgProgressBar{height:100%;border-radius:3px;background:linear-gradient(90deg,#3b82f6,#60a5fa);background-size:24px 100%;animation:dduiU_progressFlow .8s linear infinite;transition:width .15s ease-out}.dduiU_dlgProgressText{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:1.5}.dduiU_dlgRemind{display:flex;align-items:center;gap:8px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:1.5;cursor:pointer}.dduiU_dlgRemind input{accent-color:var(--dsw-alias-state-info-primary,#3b82f6);width:14px;height:14px;margin:0;cursor:pointer}";
     const updatesTagId = "dsh-desktop-updates/UpdatesSection.module.css";
     const installUpdatesCss = () => dduInstallCss(updatesCss, updatesTagId);
-    // 侧边栏底部「更新」按钮。有更新时（body 标记）foot 区改横排：
-    // 槽位顺序是 footerActions 在前、settingsArea 在后，row-reverse 后
-    // 视觉为 设置(flex:1 占满剩余) + 更新(flex:0 自然宽度)，互不交叠、
-    // hover 高亮各自独立；无更新时布局完全还原。收起态（wide=false）
-    // 组件不渲染，设置按钮图标不受影响。
+    // 侧边栏底部「更新」按钮只设置插件自有类；布局完全交给官方
+    // sidebar.footer.action 槽位，避免依赖 CSS-module 生成类名。
     const sidebarCss =
-      ".dduiU_sideBtn{height:32px;padding:0 12px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-button-elevated-fill);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.dduiU_sideBtn:hover{background:var(--dsw-alias-button-floating-hover)}body.ddu-update-available [class$=\"_footArea\"]{flex-direction:row-reverse;align-items:center;gap:8px}body.ddu-update-available [class$=\"_settingsArea\"]{flex:1 1 auto;min-width:0;width:auto}body.ddu-update-available [class$=\"_footerActions\"]{flex:0 0 auto;width:auto;height:auto;overflow:visible}";
+      ".dduiU_sideBtn{height:32px;padding:0 12px;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-button-elevated-fill);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.dduiU_sideBtn:hover{background:var(--dsw-alias-button-floating-hover)}";
     const sidebarTagId = "dsh-desktop-updates/SidebarUpdateAction.module.css";
     const installSidebarCss = () => dduInstallCss(sidebarCss, sidebarTagId);
     //#endregion
@@ -130,23 +126,12 @@ window.__ModuleLoader__.load({
     /** 本机安装方式（installer | portable | dev），由 version 接口注入。 */
     let dduInstallKind = null;
     let dduUpdateListeners = new Set();
-    /** 有更新时给 body 加标记（侧栏 foot 区据此切换横排布局）。 */
-    function syncUpdateBodyClass() {
-      try {
-        if (typeof document === "undefined") return;
-        document.body.classList.toggle(
-          "ddu-update-available",
-          getUpdateState().available,
-        );
-      } catch {}
-    }
     function setUpdateState(patch) {
       Object.assign(dduUpdateState, patch);
       // 发给监听器的是新引用快照：React setState 对同一对象引用会
       // bail-out 不重渲染（此前的原地变更导致弹窗宿主永不刷新）。
       const snapshot = { ...dduUpdateState };
       for (const fn of dduUpdateListeners) fn(snapshot);
-      syncUpdateBodyClass();
     }
     function getUpdateState() {
       return dduUpdateState;
@@ -363,7 +348,7 @@ window.__ModuleLoader__.load({
      * 抓取 GitHub Releases 最新版本（走系统代理），带 1 小时本地缓存：
      *   - 缓存未过期 → 直接返回缓存，不打 GitHub API；
      *   - 请求成功 → 精简字段后写缓存并返回；
-     *   - 请求失败 → 有缓存则用旧缓存兜底，无缓存返回 { error: 原因 }。
+     *   - 请求失败 → 有缓存则以 fromCache 标记返回，无缓存返回错误。
      */
     async function fetchLatestRelease() {
       const cache = await readLatestCache();
@@ -380,7 +365,9 @@ window.__ModuleLoader__.load({
         if (res.ok) {
           const body = await res.json();
           if (body === null || typeof body?.tag_name !== "string") {
-            return cache ?? { error: "invalid" };
+            return cache === null
+              ? { error: "invalid" }
+              : { ...cache, fromCache: true, cacheError: "invalid" };
           }
           const entry = {
             tag_name: body.tag_name,
@@ -405,9 +392,17 @@ window.__ModuleLoader__.load({
           void writeLatestCache(entry);
           return entry;
         }
-        return cache ?? { error: "http-" + res.status };
+        return cache === null
+          ? { error: "http-" + res.status }
+          : {
+              ...cache,
+              fromCache: true,
+              cacheError: "http-" + res.status,
+            };
       } catch {
-        return cache ?? { error: "network" };
+        return cache === null
+          ? { error: "network" }
+          : { ...cache, fromCache: true, cacheError: "network" };
       }
     }
     /** 检查失败提示：按原因给可操作的文案。 */
@@ -499,6 +494,7 @@ window.__ModuleLoader__.load({
           const newer =
             currentVersion !== null &&
             compareVersions(latest.tag_name, currentVersion) > 0;
+          const cachedFallback = latest.fromCache === true;
           if (newer) {
             setUpdateState({
               available: true,
@@ -506,6 +502,11 @@ window.__ModuleLoader__.load({
               latest,
               dialogOpen: true,
             });
+            if (cachedFallback) {
+              showToast("error", t("updates.cachedResult"));
+            }
+          } else if (cachedFallback) {
+            showToast("error", t("updates.cachedResult"));
           } else {
             showToast("success", t("updates.upToDate"));
           }
@@ -945,10 +946,14 @@ window.__ModuleLoader__.load({
      * 「功能增强」卡片中的「检查更新」数据接口（desktop.features.item）：
      * 只提供 load/save/title/description，开关渲染与保存由功能增强卡片统一完成。
      */
-    function updatesFeatureFace(t) {
+    function updatesFeatureFace(t, applyConfig) {
       return {
         load: () => loadUpdatesConfig().then((config) => config.enabled),
-        save: (enabled) => saveUpdatesConfig({ enabled }),
+        save: async (enabled) => {
+          const accepted = await saveUpdatesConfig({ enabled });
+          if (accepted) applyConfig({ enabled });
+          return accepted;
+        },
         title: t("feature.title"),
         description: t("feature.description"),
       };
@@ -975,6 +980,7 @@ window.__ModuleLoader__.load({
       "updates.checkFailed": "检查更新失败，请稍后重试",
       "updates.checkFailedLimit": "检查更新失败（GitHub 接口限流，请稍后再试）",
       "updates.checkFailedNetwork": "检查更新失败（网络连接异常，请检查网络或代理设置）",
+      "updates.cachedResult": "网络检查失败，当前显示的是上次缓存结果",
       "updates.updateAvailable": "发现新版本",
       "updates.download": "前往下载",
       "updates.notNow": "暂不",
@@ -1006,6 +1012,8 @@ window.__ModuleLoader__.load({
         "Update check failed (GitHub API rate limit, please try again later)",
       "updates.checkFailedNetwork":
         "Update check failed (network error, please check your connection or proxy)",
+      "updates.cachedResult":
+        "Live update check failed; showing the last cached result",
       "updates.updateAvailable": "New version available",
       "updates.download": "Go to download",
       "updates.notNow": "Not now",
@@ -1048,7 +1056,7 @@ window.__ModuleLoader__.load({
             id: "updates",
             order: 10,
             locale: NS,
-            inject: () => updatesFeatureFace(t),
+            inject: () => updatesFeatureFace(t, applyConfig),
           },
           // 该槽位由「功能增强」卡片消费数据接口，不渲染组件。
           () => null,

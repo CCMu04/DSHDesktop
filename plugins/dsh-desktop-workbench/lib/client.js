@@ -1,15 +1,11 @@
 /**
  * dsh-desktop-workbench — browser half.
  *
- * 工作台框架：作为「对话页内部右侧分栏」存在——聊天界面对话视图（chat）的
- * 右边、官方「对话 / 轨迹」页签栏下方；只有对话页签激活时显示，切换到轨迹
- * 页签时自动隐藏（ChatView 卸载即消失）。
+ * 工作台框架：通过官方 shell.overlay 槽位提供对话页右侧浮动面板。
+ * Header 工具槽位挂载时面板可见；离开会话页面时自动隐藏。
  *
  * 职责边界（框架不承载任何功能）：
- *   - 在官方 ChatView 根（[data-chat-flow] 的祖先容器）上做两列 grid 分栏：
- *     左列 = 官方消息流，右列 = 工作台；工作台列高度钉在滚动视口
- *     （[data-conversation-scroll] 的 clientHeight）内，消息流滚动时工作台
- *     保持可见；
+ *   - 不查询、不改写官方 DOM；面板仅占用自己的 overlay 表面；
  *   - 打开方式：官方 Header 页签行右端（conversation.session.header.utilities
  *     槽位）注册 [|] 图标按钮（官方 IconPanelLeftOutline16），点击切换开合；
  *   - 无独立标题行：不显示「工作台」字样，页签栏（文件 / Git …）紧凑排在
@@ -23,16 +19,7 @@
  * 注册自己的 Tab 与文件预览器。会话级布局（打开状态 / 宽度 / 激活 tab /
  * 打开的文件）经 host 端 /api/desktop-workbench/layout 持久化。
  *
- * 关于注入的稳健性：
- *   - ChatView 只在对话页签激活时挂载（conversation.view 槽位按激活视图
- *     渲染），视图切换时整棵子树卸载；用 MutationObserver 跟随
- *     [data-chat-flow] 的出现/消失，重新挂载列并恢复布局状态；
- *   - React 收敛子节点时可能摘掉我们追加的列，childList 观察器自愈重挂；
- *   - 滚动视口高度变化（窗口 resize / 官方 details 开合）无需显式监听：
- *     工作台列与 scrollBody 同处 grid 第二行（grid-row 2），列高由
- *     align-self: stretch 自动等于 scrollBody 视口高度（没有
- *     ResizeObserver，也没有 sticky——列是 scrollBody 的兄弟节点，
- *     消息流滚动时天然保持可见）。
+ * 面板的生命周期完全由官方槽位控制；宽度只写入插件自有节点。
  */
 window.__ModuleLoader__.load({
   id: "dsh-desktop-workbench",
@@ -42,7 +29,6 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     let react_jsx_runtime = require("react/jsx-runtime");
     let react = require("react");
-    let react_dom_client = require("react-dom/client");
     let _deepseek_ai_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
     const { jsx, jsxs } = react_jsx_runtime;
     const { createElement } = react;
@@ -62,8 +48,6 @@ window.__ModuleLoader__.load({
     const ddwbLayoutSaveDebounceMs = 400;
     /** 拖拽到该宽度以下时自动收起面板（小于最小可见宽度 240）。 */
     const ddwbCollapseWidth = 200;
-    /** ChatView 根的特征：消息流容器（对话视图独有，轨迹视图不渲染）。 */
-    const ddwbChatFlowSelector = '[data-chat-flow]';
 
     /**
      * 功能页签横向滚动：滚动条已隐藏，把鼠标滚轮的垂直滚动转成横向位移
@@ -121,18 +105,13 @@ window.__ModuleLoader__.load({
     }
     //#endregion
 
-    //#region 样式（紧凑页签栏 + 内容区；无标题行；对话页内分栏）
+    //#region 样式（紧凑页签栏 + 内容区；官方 overlay 内的独立表面）
     // 工作台列顶：单行页签栏（文件 / Git …），不显示「工作台」标题字样，
     // 不与官方页签行对齐；列高度由 JS 钉在滚动视口内，内容区自行滚动。
     // 打开/关闭由官方 Header 页签行右端的 [|] 按钮控制，无右侧细条按钮。
     const css =
-      // 注意：宿主 div 与 WorkbenchColumn 根 div 都是 .ddwb_col（宿主是
-      // grid item，内部渲染的列是其 flex 子项）——flex:1 让内层列撑满
-      // 宿主高度（否则内容区只有内容高度，工作台看起来没撑满）。
-      ".ddwb_col{border-left:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);flex:1;flex-direction:column;min-width:0;min-height:0;display:flex;position:relative;overflow:hidden}" +
-      // 拖拽调宽期间禁用对话页根的布局过渡（不跟手根因：官方 root 可能有
-      // grid-template-columns transition，每帧改宽度被动画拖着走）。
-      "[data-phase][data-ddwb-dragging]{transition:none!important}" +
+      ".ddwb_surface{position:fixed;top:56px;right:12px;bottom:12px;z-index:20;pointer-events:auto;display:flex;min-width:0;min-height:0;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;box-shadow:0 12px 32px rgb(0 0 0 / .18);overflow:hidden}" +
+      ".ddwb_col{background:var(--dsw-alias-bg-base);flex:1;flex-direction:column;min-width:0;min-height:0;display:flex;position:relative;overflow:hidden}" +
       ".ddwb_header{border-bottom:1px solid var(--dsw-alias-border-l2);flex:none;position:relative;padding:4px 6px 0 10px}" +
       ".ddwb_tabsRow{flex:1;min-width:0;z-index:1;position:relative;display:flex;align-items:flex-end;gap:6px}" +
       ".ddwb_tabs{flex:1;min-width:0;display:flex;align-items:flex-end;gap:14px;overflow-x:auto;scrollbar-width:none}" +
@@ -190,10 +169,9 @@ window.__ModuleLoader__.load({
       const listeners = new Set();
       const actionHandlers = new Set();
       const stateListeners = new Set();
-      /** 历史消息加载中：官方 ChatView 显示「载入历史…」期间禁止打开面板。 */
-      const historyLoadingListeners = new Set();
+      const surfaceListeners = new Set();
       let open = false;
-      let historyLoading = false;
+      let surfaceActive = false;
       const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
       const snapshot = () => ({
         tabs: Array.from(tabs.values()).sort(byOrder),
@@ -308,16 +286,12 @@ window.__ModuleLoader__.load({
           this.setOpen(false);
           dispatchAction({ type: "collapsePanel" });
         },
-        /** 切换面板开合（Header [|] 按钮；历史消息加载中禁止打开）。 */
+        /** 切换面板开合（Header [|] 按钮）。 */
         toggle() {
-          if (historyLoading) return;
           this.setOpen(!open);
         },
         /** 打开/收起面板（外部触发，如点击会话里的文件链接）。 */
         setOpen(value) {
-          // 历史消息加载中拒绝打开（关闭不受限）：加载期间打开会让
-          // 网格重排与官方滚动位置/高度调整互相干扰。
-          if (value === true && historyLoading) return;
           open = value === true;
           emitState();
         },
@@ -330,25 +304,23 @@ window.__ModuleLoader__.load({
           stateListeners.add(listener);
           return () => stateListeners.delete(listener);
         },
-        /** 历史消息加载状态（installDock 的 DOM 观察器写入）。 */
-        setHistoryLoading(value) {
-          historyLoading = value === true;
-          for (const listener of Array.from(historyLoadingListeners)) {
+        /** Header 工具槽位的挂载状态，用于限制 overlay 只在会话页显示。 */
+        setSurfaceActive(value) {
+          surfaceActive = value === true;
+          for (const listener of Array.from(surfaceListeners)) {
             try {
-              listener(historyLoading);
+              listener(surfaceActive);
             } catch {
-              // A failing subscriber must not break the loading gate.
+              // A failing subscriber must not break the overlay lifecycle.
             }
           }
         },
-        /** 当前历史消息加载状态。 */
-        isHistoryLoading() {
-          return historyLoading;
+        isSurfaceActive() {
+          return surfaceActive;
         },
-        /** 订阅历史消息加载状态；返回 disposer。 */
-        onHistoryLoadingChange(listener) {
-          historyLoadingListeners.add(listener);
-          return () => historyLoadingListeners.delete(listener);
+        onSurfaceActiveChange(listener) {
+          surfaceListeners.add(listener);
+          return () => surfaceListeners.delete(listener);
         },
         getSnapshot: snapshot,
         subscribe(listener) {
@@ -364,152 +336,14 @@ window.__ModuleLoader__.load({
     }
     //#endregion
 
-    //#region 对话区 grid 集成
-    /**
-     * 找到对话页根容器（[data-phase]，ConversationRoot 根）：对话页最外层
-     * 容器，flex column（header + scrollBody）。页面核心 bundle 可能晚于
-     * 插件加载，调用方负责重试。
-     */
-    function findRoot() {
-      try {
-        const scrollBody = document.querySelector('[data-conversation-scroll]');
-        return scrollBody?.parentElement ?? null;
-      } catch {
-        return null;
-      }
-    }
-
-    /**
-     * 找到对话视图消息流容器（[data-chat-flow]，ChatView 独有，轨迹视图不渲染）。
-     */
-    function findChatFlow() {
-      try {
-        return document.querySelector(ddwbChatFlowSelector);
-      } catch {
-        return null;
-      }
-    }
-
-    /**
-     * 检测「历史消息加载中」：官方 ChatView 在 openState === "loading" 时于
-     * [data-chat-flow] 内渲染一个纯文本提示 div（内容为「载入历史…」/
-     * "Loading history…"）。hint 是消息流容器里唯一无子元素的叶子 div，
-     * 与消息节点（有子结构）区分；加载失败（openError）与分页按钮
-     * （older）不会误判——前者文本不匹配，后者带子 button。
-     */
-    function findHistoryLoading() {
-      try {
-        const flow = document.querySelector(ddwbChatFlowSelector);
-        if (flow === null || typeof flow.children === "undefined") return false;
-        for (const child of flow.children) {
-          if (typeof child.children !== "undefined" && child.children.length > 0) {
-            continue;
-          }
-          const text = (child.textContent ?? "").trim();
-          if (text === "载入历史…" || text === "Loading history…") return true;
-        }
-        return false;
-      } catch {
-        return false;
-      }
-    }
-
-    /**
-     * 把工作台列接进对话区根（[data-phase]）：
-     *   - 官方根由 flex column 改造成两行 grid：第一行 = 官方会话头
-     *     （header 横跨两列，grid-column 1 / -1），第二行 = 内容行，分两列
-     *     ——左列 = 官方 scrollBody（消息流 + 输入框，自动落在第一列），
-     *     右列 = 工作台（grid-column 2 / grid-row 2，跨消息流与输入框
-     *     两行——输入框不会顶起工作台）；
-     *   - 列高 = 内容行高 = scrollBody 视口高度：align-self: stretch
-     *     自动跟随窗口 resize / 官方 details 开合等视口高度变化，无需
-     *     ResizeObserver；列是 scrollBody 的兄弟而非子节点，消息流滚动时
-     *     工作台保持可见（不需要 sticky）；
-     *   - 轨道宽度由 --ddwb-chat-track 变量控制（0 = 收起）；
-     *   - 列挂在外层根而非 ChatView 内：会话切换 / 视图切换只改变
-     *     scrollBody 内部内容（ChatView 卸载重挂），列本体不销毁——
-     *     [data-chat-flow] 消失时把轨道钳 0（隐藏），重新出现时恢复。
-     * 返回 { setTrack(width), dispose }。
-     */
-    function attachToRoot(root, column) {
-      const WIDTH_VAR = "--ddwb-chat-track";
-      const observers = [];
-      let lastWidth = 0;
-      const headerSlot = root.querySelector(
-        '[data-slot="conversation.session.header"]',
-      );
-      const header = headerSlot?.querySelector('header') ?? null;
-      const scrollBody = root.querySelector('[data-conversation-scroll]');
-      const applyTrack = () => {
-        root.style.setProperty(WIDTH_VAR, String(lastWidth) + "px");
-        // 根 grid 化：两行（header / 内容区），内容区两列（聊天 / 工作台）。
-        root.style.display = "grid";
-        root.style.gridTemplateRows = "auto minmax(0, 1fr)";
-        root.style.gridTemplateColumns =
-          "minmax(0, 1fr) var(--ddwb-chat-track, 0px)";
-        if (header !== null) {
-          header.style.gridColumn = "1 / -1";
-          header.style.gridRow = "1";
-          header.style.minWidth = "0";
-        }
-        if (scrollBody !== null) {
-          scrollBody.style.gridColumn = "1";
-          scrollBody.style.gridRow = "2";
-          scrollBody.style.minWidth = "0";
-        }
-        column.style.gridColumn = "2";
-        column.style.gridRow = "2";
-        column.style.minWidth = "0";
-        // 列高 = 内容行高 = scrollBody 视口高度（grid stretch，无需显式 height）。
-        column.style.alignSelf = "stretch";
-      };
-      applyTrack();
-      // React 重渲染可能摘掉列，childList 观察器自愈重挂。
-      const childObserver = new MutationObserver(() => {
-        if (!root.contains(column)) root.appendChild(column);
-      });
-      childObserver.observe(root, { childList: true });
-      observers.push(childObserver);
-      return {
-        host: root,
-        setTrack(width) {
-          lastWidth = Math.max(0, Math.round(width));
-          applyTrack();
-        },
-        setDragging(on) {
-          if (on) root.setAttribute("data-ddwb-dragging", "");
-          else root.removeAttribute("data-ddwb-dragging");
-        },
-        dispose() {
-          for (const observer of observers) observer.disconnect();
-          root.style.removeProperty(WIDTH_VAR);
-          root.style.removeProperty("display");
-          root.style.removeProperty("grid-template-rows");
-          root.style.removeProperty("grid-template-columns");
-          if (header !== null) {
-            header.style.removeProperty("grid-column");
-            header.style.removeProperty("grid-row");
-            header.style.removeProperty("min-width");
-          }
-          if (scrollBody !== null) {
-            scrollBody.style.removeProperty("grid-column");
-            scrollBody.style.removeProperty("grid-row");
-            scrollBody.style.removeProperty("min-width");
-          }
-          column.remove();
-        },
-      };
-    }
-    //#endregion
-
     //#region 工作台列
     /**
      * 对话页右侧分栏：列顶页签栏 + 内容区 + 拖拽调宽 + 按会话持久化布局。
      * 内容区优先级：打开的文件（viewer）> 激活的 Tab > 空态提示。
      * 开合状态由服务持有（Header [|] 按钮切换），列渲染与否由宽度决定。
      */
-    /** installDock 与列组件之间的桥：列节点、轨道 setter、当前轨道宽度。 */
-    const ddwbBridge = { node: null, setTrack: null, setDragging: null, trackWidth: 0 };
+    /** 拖拽期间直接写插件自有浮层宽度，结束时再收敛到 React 状态。 */
+    const ddwbBridge = { node: null, trackWidth: 0 };
 
     /**
      * 列内错误边界：任何渲染错误显示占位文本而不是死空白，
@@ -537,6 +371,9 @@ window.__ModuleLoader__.load({
     function WorkbenchColumn({ ctx, service, t }) {
       const [snap, setSnap] = react.useState(() => service.getSnapshot());
       const [open, setOpenState] = react.useState(() => service.isOpen());
+      const [surfaceActive, setSurfaceActive] = react.useState(() =>
+        service.isSurfaceActive(),
+      );
       const [layout, setLayout] = react.useState({
         width: ddwbLayoutWidthDefault,
         activeTabId: null,
@@ -566,6 +403,10 @@ window.__ModuleLoader__.load({
       // 开合状态订阅（Header 按钮切换）。
       react.useEffect(
         () => service.onOpenChange(setOpenState),
+        [service],
+      );
+      react.useEffect(
+        () => service.onSurfaceActiveChange(setSurfaceActive),
         [service],
       );
 
@@ -706,16 +547,16 @@ window.__ModuleLoader__.load({
         return () => clearTimeout(timer);
       }, [layout, open, ready, service]);
 
-      // 打开状态 / 宽度 → 同步 grid 轨道（写 bridge 由 attach 的 setTrack 消费）。
+      // 打开状态 / 宽度只同步到插件自有 overlay 节点。
       react.useEffect(() => {
         const width = open ? layout.width : 0;
         ddwbBridge.trackWidth = width;
-        if (typeof ddwbBridge.setTrack === "function") {
-          ddwbBridge.setTrack(width);
+        if (ddwbBridge.node !== null) {
+          ddwbBridge.node.style.width = String(width) + "px";
         }
       }, [open, layout.width]);
 
-      if (!ready) return null;
+      if (!ready || !open || !surfaceActive) return null;
 
       const activeTab =
         layout.activeTabId === null
@@ -770,7 +611,11 @@ window.__ModuleLoader__.load({
       }
 
       return jsxs("div", {
-        className: "ddwb_col",
+        className: "ddwb_surface ddwb_col",
+        ref: (node) => {
+          ddwbBridge.node = node;
+          if (node !== null) node.style.width = String(layout.width) + "px";
+        },
         children: [
           // 左边缘拖拽条：完全透明热区（8px 宽），视觉上就是中间那条
           // 分割线本身——拖拽调宽；不做点击收起（收起统一走 Header [|] 按钮）。
@@ -781,10 +626,6 @@ window.__ModuleLoader__.load({
             "aria-label": t("resizePanel"),
             onPointerDown: (event) => {
               event.preventDefault();
-              // 拖拽期间禁用对话页根的 grid 过渡，列宽才跟手。
-              if (typeof ddwbBridge.setDragging === "function") {
-                ddwbBridge.setDragging(true);
-              }
               dragRef.current = {
                 startX: event.clientX,
                 startWidth: layoutRef.current.width,
@@ -809,29 +650,20 @@ window.__ModuleLoader__.load({
                 if (drag.rawWidth < ddwbCollapseWidth) {
                   dragRef.current = null;
                   cleanup();
-                  if (typeof ddwbBridge.setTrack === "function") {
-                    ddwbBridge.setTrack(0);
-                  }
                   service.setOpen(false);
                   return;
                 }
-                if (typeof ddwbBridge.setTrack === "function") {
-                  ddwbBridge.setTrack(drag.lastWidth);
+                if (ddwbBridge.node !== null) {
+                  ddwbBridge.node.style.width = String(drag.lastWidth) + "px";
                 }
               };
               const onUp = (upEvent) => {
                 const drag = dragRef.current;
                 dragRef.current = null;
                 cleanup();
-                if (typeof ddwbBridge.setDragging === "function") {
-                  ddwbBridge.setDragging(false);
-                }
                 if (!drag || !drag.moved) return;
                 if (drag.rawWidth < ddwbCollapseWidth) {
                   // 快速拖放：宽度已低于收起阈值 → 直接收起。
-                  if (typeof ddwbBridge.setTrack === "function") {
-                    ddwbBridge.setTrack(0);
-                  }
                   service.setOpen(false);
                 } else {
                   // 拖拽结束：收敛一次状态（触发布局持久化），列宽已实时写入轨道。
@@ -902,111 +734,13 @@ window.__ModuleLoader__.load({
       });
     }
 
-    /** 挂载工作台列（对话页根内右侧分栏，与 scrollBody 平级）；返回 disposer。 */
-    function installDock(ctx, service, t) {
-      const disposers = [];
-      const column = document.createElement("div");
-      column.className = "ddwb_col";
-      column.dataset.ddwbTrack = String(ddwbBridge.trackWidth);
-      ddwbBridge.node = column;
-      const root = react_dom_client.createRoot(column);
-      root.render(
-        createElement(
-          WorkbenchErrorBoundary,
-          null,
-          createElement(WorkbenchColumn, { ctx, service, t }),
-        ),
+    /** 官方 shell.overlay 槽位中的工作台表面。 */
+    function WorkbenchOverlay({ ctx, workbench, t }) {
+      return createElement(
+        WorkbenchErrorBoundary,
+        null,
+        createElement(WorkbenchColumn, { ctx, service: workbench, t }),
       );
-      disposers.push(() => {
-        root.unmount();
-      });
-
-      // 接入对话页根（[data-phase]）：页面可能晚于插件出现（页面加载 /
-      // 会话切换），用 MutationObserver 跟随根的出现、消失与重建。
-      // 列挂在与 scrollBody 平级的外层：滚轮 / 滚动条与聊天区互不干扰；
-      // [data-chat-flow] 消失（切到轨迹页或会话未就绪）时把轨道钳 0
-      // （隐藏），重新出现时恢复轨道。
-      // 会话切换时根整棵重建（列随销毁）——检测宿主变化后重新挂载。
-      // dispose 必须终止观察：否则已卸载的列会在后续 attach 时被“复活”。
-      let attached = null;
-      let disposed = false;
-      const tryAttach = () => {
-        if (disposed) return;
-        const root = findRoot();
-        if (root === null) return;
-        // 宿主已变（会话切换重建）或尚未挂载 → 重挂。
-        if (attached !== null && attached.host === root) return;
-        if (attached !== null) attached.dispose();
-        attached = null;
-        if (!root.contains(column)) root.appendChild(column);
-        attached = attachToRoot(root, column);
-        ddwbBridge.setTrack = (width) => attached.setTrack(width);
-        ddwbBridge.setDragging = (on) => attached.setDragging(on);
-        ddwbBridge.setTrack(ddwbBridge.trackWidth);
-        // 对话视图不在（无会话 / 轨迹页）：轨道钳 0。
-        if (findChatFlow() === null && typeof ddwbBridge.setTrack === "function") {
-          ddwbBridge.setTrack(0);
-        }
-      };
-      const detach = () => {
-        if (attached !== null) {
-          attached.dispose();
-          attached = null;
-        }
-        ddwbBridge.setTrack = null;
-        ddwbBridge.setDragging = null;
-      };
-      // 根出现/消失（会话打开/关闭、页面加载、会话切换重建）→ attach/detach。
-      // [data-chat-flow] 出现/消失（对话 ↔ 轨迹视图切换）→ 恢复/钳 0 轨道。
-      // 注意：只在 flow 状态【切换】时设置轨道——拖动调宽会改变 grid 布局
-      // 触发本观察器，若每次都用 trackWidth（打开时快照）覆盖轨道，拖动中
-      // 的实时宽度会被立刻重置回原值（卡顿根因）。
-      let lastShow = null;
-      let lastHistoryLoading = null;
-      const checkHistoryLoading = () => {
-        const loading = findHistoryLoading();
-        if (loading !== lastHistoryLoading) {
-          lastHistoryLoading = loading;
-          service.setHistoryLoading(loading);
-        }
-      };
-      const flowObserver = new MutationObserver(() => {
-        if (disposed) return;
-        checkHistoryLoading();
-        if (findRoot() !== null) {
-          tryAttach();
-          const show = findChatFlow() !== null;
-          if (show !== lastShow) {
-            lastShow = show;
-            const target = show ? ddwbBridge.trackWidth : 0;
-            if (typeof ddwbBridge.setTrack === "function") {
-              ddwbBridge.setTrack(target);
-            }
-          }
-        } else {
-          lastShow = null;
-          detach();
-        }
-      });
-      flowObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-      });
-      disposers.push(() => {
-        flowObserver.disconnect();
-      });
-      checkHistoryLoading();
-      tryAttach();
-
-      return () => {
-        disposed = true;
-        flowObserver.disconnect();
-        for (const dispose of disposers) dispose();
-        if (attached !== null) attached.dispose();
-        ddwbBridge.setTrack = null;
-        ddwbBridge.setDragging = null;
-        if (ddwbBridge.node === column) ddwbBridge.node = null;
-      };
     }
     //#endregion
 
@@ -1023,31 +757,19 @@ window.__ModuleLoader__.load({
     /** 官方 Header 页签行右端的 [|] 按钮：切换工作台开合（开着时高亮）。 */
     function WorkbenchToggleHeaderAction({ workbench, t }) {
       const [open, setOpen] = react.useState(() => workbench.isOpen());
-      const [historyLoading, setHistoryLoading] = react.useState(() =>
-        workbench.isHistoryLoading(),
-      );
       react.useEffect(
         () => workbench.onOpenChange(setOpen),
         [workbench],
       );
-      react.useEffect(
-        () => workbench.onHistoryLoadingChange(setHistoryLoading),
-        [workbench],
-      );
+      react.useEffect(() => {
+        workbench.setSurfaceActive(true);
+        return () => workbench.setSurfaceActive(false);
+      }, [workbench]);
       return jsx("button", {
         type: "button",
         className: "ddwb_toggleBtn" + (open ? " ddwb_toggleBtnActive" : ""),
-        disabled: historyLoading,
-        title: historyLoading
-          ? t("loadingDisabledTitle")
-          : open
-            ? t("closePanel")
-            : t("openPanel"),
-        "aria-label": historyLoading
-          ? t("loadingDisabledTitle")
-          : open
-            ? t("closePanel")
-            : t("openPanel"),
+        title: open ? t("closePanel") : t("openPanel"),
+        "aria-label": open ? t("closePanel") : t("openPanel"),
         onClick: () => workbench.toggle(),
         children: [
           jsx(PanelRightIcon, {
@@ -1065,11 +787,10 @@ window.__ModuleLoader__.load({
     const zh = {
       "feature.title": "工作台框架",
       "feature.description":
-        "对话页右侧分栏工作台：文件 / Git 等功能面板与对话并存显示（页签行 [|] 按钮开关）",
+        "对话页右侧浮动工作台：文件 / Git 等功能面板通过官方 overlay 槽位显示（页签行 [|] 按钮开关）",
       "toggle.label": "工作台",
       "openPanel": "打开工作台",
       "closePanel": "关闭工作台",
-      "loadingDisabledTitle": "历史消息加载中，请稍候",
       "resizePanel": "拖拽调整宽度，点击收起",
       "pickTitle": "选择一个功能标签页",
       "pickHint": "从上方标签栏选择（文件 / Git 等）开始使用",
@@ -1081,11 +802,10 @@ window.__ModuleLoader__.load({
     const en = {
       "feature.title": "Workbench framework",
       "feature.description":
-        "Side workbench inside the chat view: Files / Git panels show beside the conversation (toggled by the [|] header button)",
+        "Floating chat workbench: Files / Git panels use the official overlay slot (toggled by the [|] header button)",
       "toggle.label": "Workbench",
       "openPanel": "Open workbench",
       "closePanel": "Close workbench",
-      "loadingDisabledTitle": "History is loading, please wait",
       "resizePanel": "Drag to resize, click to collapse",
       "pickTitle": "Pick a feature tab",
       "pickHint": "Choose one from the tab bar above (Files / Git, …) to get started",
@@ -1127,7 +847,11 @@ window.__ModuleLoader__.load({
             locale: NS,
             inject: () => ({
               load: () => loadWorkbenchConfig().then((config) => config.enabled),
-              save: (enabled) => saveWorkbenchConfig(enabled),
+              save: async (enabled) => {
+                const accepted = await saveWorkbenchConfig(enabled);
+                if (accepted) applyConfig({ enabled });
+                return accepted;
+              },
               title: t("feature.title"),
               description: t("feature.description"),
             }),
@@ -1155,8 +879,20 @@ window.__ModuleLoader__.load({
       const installFeature = (config) => {
         const disposers = [];
         if (config.enabled) {
-          const dispose = installDock(ctx, service, t);
-          if (typeof dispose === "function") disposers.push(dispose);
+          disposers.push(
+            ctx.slots.inject("shell.overlay", () =>
+              ctx.slots.register(
+                {
+                  name: "shell.overlay",
+                  id: "dsh-desktop-workbench",
+                  order: 40,
+                  locale: NS,
+                  inject: () => ({ ctx, workbench: service, t }),
+                },
+                WorkbenchOverlay,
+              ),
+            ),
+          );
           disposers.push(installToggle());
         }
         return disposers;

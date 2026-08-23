@@ -23,112 +23,125 @@
  * if any template no longer matches, so a future upgrade is noticed instead
  * of silently patching the wrong file.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
 
-export const PATCH_MARKER_INSTALL_UTIL = '# DSH Desktop: keep desktop shortcuts on same-directory reinstall'
-export const PATCH_MARKER_COMMON = '# DSH Desktop: show install details in the installer UI'
-export const PATCH_MARKER_INSTALL_SECTION = '# DSH Desktop: keep install details visible'
+export const PATCH_MARKER_INSTALL_UTIL =
+  "# DSH Desktop: keep desktop shortcuts on same-directory reinstall";
+export const PATCH_MARKER_COMMON =
+  "# DSH Desktop: show install details in the installer UI";
+export const PATCH_MARKER_INSTALL_SECTION =
+  "# DSH Desktop: keep install details visible";
 
 const ORIGINAL_MACRO = [
-  '!macro setIsTryToKeepShortcuts',
+  "!macro setIsTryToKeepShortcuts",
   '  StrCpy $isTryToKeepShortcuts "true"',
-  '  !ifdef allowToChangeInstallationDirectory',
-  '    ${ifNot} ${isUpdated}',
+  "  !ifdef allowToChangeInstallationDirectory",
+  "    ${ifNot} ${isUpdated}",
   '      StrCpy $isTryToKeepShortcuts "false"',
-  '    ${endIf}',
-  '  !endif',
-  '!macroend',
-].join('\n')
+  "    ${endIf}",
+  "  !endif",
+  "!macroend",
+].join("\n");
 
 const PATCHED_MACRO = [
   PATCH_MARKER_INSTALL_UTIL,
-  '!macro setIsTryToKeepShortcuts',
+  "!macro setIsTryToKeepShortcuts",
   '  StrCpy $isTryToKeepShortcuts "true"',
-  '!macroend',
-].join('\n')
+  "!macroend",
+].join("\n");
 
-const ORIGINAL_SHOW_DETAILS = 'ShowInstDetails nevershow'
-const PATCHED_SHOW_DETAILS = `${PATCH_MARKER_COMMON}\nShowInstDetails show`
+const ORIGINAL_SHOW_DETAILS = "ShowInstDetails nevershow";
+const PATCHED_SHOW_DETAILS = `${PATCH_MARKER_COMMON}\nShowInstDetails show`;
 
 const ORIGINAL_DETAILS_PRINT = [
-  '${IfNot} ${Silent}',
-  '  SetDetailsPrint none',
-  '${endif}',
-].join('\n')
-const PATCHED_DETAILS_PRINT = PATCH_MARKER_INSTALL_SECTION
+  "${IfNot} ${Silent}",
+  "  SetDetailsPrint none",
+  "${endif}",
+].join("\n");
+const PATCHED_DETAILS_PRINT = PATCH_MARKER_INSTALL_SECTION;
 
 export function patchInstallUtil(content) {
-  if (content.includes(PATCH_MARKER_INSTALL_UTIL)) return content
+  if (content.includes(PATCH_MARKER_INSTALL_UTIL)) return content;
   if (!content.includes(ORIGINAL_MACRO)) {
     throw new Error(
-      'electron-builder NSIS template (installUtil.nsh) no longer matches the expected ' +
-        'setIsTryToKeepShortcuts macro — re-evaluate scripts/patch-nsis-templates.mjs before building.',
-    )
+      "electron-builder NSIS template (installUtil.nsh) no longer matches the expected " +
+        "setIsTryToKeepShortcuts macro — re-evaluate scripts/patch-nsis-templates.mjs before building.",
+    );
   }
-  return content.replace(ORIGINAL_MACRO, PATCHED_MACRO)
+  return content.replace(ORIGINAL_MACRO, PATCHED_MACRO);
 }
 
 export function patchCommonNsh(content) {
-  if (content.includes(PATCH_MARKER_COMMON)) return content
+  if (content.includes(PATCH_MARKER_COMMON)) return content;
   if (!content.includes(ORIGINAL_SHOW_DETAILS)) {
     throw new Error(
-      'electron-builder NSIS template (common.nsh) no longer matches the expected ' +
-        'ShowInstDetails directive — re-evaluate scripts/patch-nsis-templates.mjs before building.',
-    )
+      "electron-builder NSIS template (common.nsh) no longer matches the expected " +
+        "ShowInstDetails directive — re-evaluate scripts/patch-nsis-templates.mjs before building.",
+    );
   }
-  return content.replace(ORIGINAL_SHOW_DETAILS, PATCHED_SHOW_DETAILS)
+  return content.replace(ORIGINAL_SHOW_DETAILS, PATCHED_SHOW_DETAILS);
 }
 
 export function patchInstallSection(content) {
-  if (content.includes(PATCH_MARKER_INSTALL_SECTION)) return content
+  if (content.includes(PATCH_MARKER_INSTALL_SECTION)) return content;
   if (!content.includes(ORIGINAL_DETAILS_PRINT)) {
     throw new Error(
-      'electron-builder NSIS template (installSection.nsh) no longer matches the expected ' +
-        'SetDetailsPrint block — re-evaluate scripts/patch-nsis-templates.mjs before building.',
-    )
+      "electron-builder NSIS template (installSection.nsh) no longer matches the expected " +
+        "SetDetailsPrint block — re-evaluate scripts/patch-nsis-templates.mjs before building.",
+    );
   }
-  return content.replace(ORIGINAL_DETAILS_PRINT, PATCHED_DETAILS_PRINT)
+  return content.replace(ORIGINAL_DETAILS_PRINT, PATCHED_DETAILS_PRINT);
 }
 
 /** Backward-compatible alias: patch the installUtil template only. */
 export function patchNsisTemplate(content) {
-  return patchInstallUtil(content)
+  return patchInstallUtil(content);
 }
 
 export function defaultTemplatePaths() {
-  const shellRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-  const templatesRoot = join(shellRoot, 'node_modules', 'app-builder-lib', 'templates', 'nsis')
+  const shellRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const templatesRoot = join(
+    shellRoot,
+    "node_modules",
+    "app-builder-lib",
+    "templates",
+    "nsis",
+  );
   return {
-    installUtil: join(templatesRoot, 'include', 'installUtil.nsh'),
-    commonNsh: join(templatesRoot, 'common.nsh'),
-    installSection: join(templatesRoot, 'installSection.nsh'),
-  }
+    installUtil: join(templatesRoot, "include", "installUtil.nsh"),
+    commonNsh: join(templatesRoot, "common.nsh"),
+    installSection: join(templatesRoot, "installSection.nsh"),
+  };
 }
 
 export function main(paths = defaultTemplatePaths()) {
   const jobs = [
-    [paths.installUtil, patchInstallUtil, 'installUtil.nsh'],
-    [paths.commonNsh, patchCommonNsh, 'common.nsh'],
-    [paths.installSection, patchInstallSection, 'installSection.nsh'],
-  ]
+    [paths.installUtil, patchInstallUtil, "installUtil.nsh"],
+    [paths.commonNsh, patchCommonNsh, "common.nsh"],
+    [paths.installSection, patchInstallSection, "installSection.nsh"],
+  ];
   for (const [targetPath, patch, label] of jobs) {
     if (!existsSync(targetPath)) {
-      throw new Error(`NSIS template not found: ${targetPath}`)
+      throw new Error(`NSIS template not found: ${targetPath}`);
     }
-    const content = readFileSync(targetPath, 'utf8')
-    const patched = patch(content)
+    const content = readFileSync(targetPath, "utf8");
+    const patched = patch(content);
     if (patched !== content) {
-      writeFileSync(targetPath, patched, 'utf8')
-      console.log(`[patch-nsis-templates] patched ${targetPath}`)
+      writeFileSync(targetPath, patched, "utf8");
+      console.log(`[patch-nsis-templates] patched ${targetPath}`);
     } else {
-      console.log(`[patch-nsis-templates] ${label} already patched, nothing to do`)
+      console.log(
+        `[patch-nsis-templates] ${label} already patched, nothing to do`,
+      );
     }
   }
 }
 
-const isDirectRun = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isDirectRun =
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirectRun) {
-  main()
+  main();
 }
