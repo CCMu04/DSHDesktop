@@ -404,12 +404,13 @@ Copy-Item plugins\dsh-desktop-<name>\lib "$env:APPDATA\deepseek-harness-desktop\
 ```powershell
 npm run dist          # 构建（sync 官方 DSH → 写插件版本 → 准备运行时 → 打包），版本自动递增
 npm run dist:offline  # 离线重建同一版本（不递增）
-git add -A && git commit -m "..." && git push origin main
+git add <本次任务涉及的文件> && git commit -m "..." && git push origin <分支>
 git tag v0.1.0-rc.<官方版本>.<补丁> && git push origin v0.1.0-rc.<官方版本>.<补丁>  # 触发 CI 发布
 ```
 
 - 版本规则：`<官方 DSH 版本>.<major>.<minor>` 形式，补丁位只增不重置；**官方 DSH 大版本线升级时补丁位归零**（如 `6.5.10 → 6.5.11 → 6.6.0`），由 `scripts/sync-dsh.mjs` 自动计算；
 - 发布前置：`CHANGELOG.md` 新增版本条目（新增 / 修复 / 变更 / 移除）、`RELEASE_NOTES.md` 更新为本次发布说明（会原文作为 release 备注）；
+- Git 只暂存本次任务涉及的明确路径；禁止 `git add .` / `git add -A`，禁止直接在 `main` 提交；
 - 发布走 CI（`release.yml`），不要手动 `gh release create`；发布后如需转正式并钉为 Latest，用 `gh api --method PATCH`；
 - 发布前清理 `dist/` 旧版本产物。
 
