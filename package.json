@@ -28,8 +28,8 @@
     "dist": "npm run sync:dsh && node scripts/write-plugin-version.mjs && node scripts/patch-nsis-templates.mjs && npm run prepare:runtime && npm run prepare:node && node scripts/electron-builder.mjs --win nsis portable --x64",
     "dist:offline": "node scripts/patch-nsis-templates.mjs && npm run prepare:runtime && npm run prepare:node && node scripts/electron-builder.mjs --win nsis portable --x64",
     "dist:x64:offline": "npm run dist:offline",
-    "format": "prettier --write AGENTS.md package.json .github/workflows/*.yml scripts/check-plugin-contracts.mjs test/backend-output.test.mjs test/desktop-context-menu-client.test.mjs test/desktop-features-client.test.mjs test/plugin-contracts.test.mjs",
-    "format:check": "prettier --check AGENTS.md package.json .github/workflows/*.yml scripts/check-plugin-contracts.mjs test/backend-output.test.mjs test/desktop-context-menu-client.test.mjs test/desktop-features-client.test.mjs test/plugin-contracts.test.mjs"
+    "format": "prettier --write --end-of-line auto AGENTS.md package.json .github/workflows/*.yml scripts/check-plugin-contracts.mjs test/backend-output.test.mjs test/desktop-context-menu-client.test.mjs test/desktop-features-client.test.mjs test/plugin-contracts.test.mjs",
+    "format:check": "prettier --check --end-of-line auto AGENTS.md package.json .github/workflows/*.yml scripts/check-plugin-contracts.mjs test/backend-output.test.mjs test/desktop-context-menu-client.test.mjs test/desktop-features-client.test.mjs test/plugin-contracts.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis-plugin-group": "1.0.1",
