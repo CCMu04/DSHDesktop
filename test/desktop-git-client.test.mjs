@@ -5,132 +5,150 @@
  * the desktop.workbench service, registers the git tab, and that the
  * disabled config disposes everything.
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync } from "node:fs";
 
 // --- minimal browser-ish environment -------------------------------------
-const loaded = []
+const loaded = [];
 globalThis.window = {
   __ModuleLoader__: {
     load(entry) {
-      loaded.push(entry)
+      loaded.push(entry);
     },
   },
   innerWidth: 1280,
   innerHeight: 800,
-}
-const fakeElement = (className = '') => ({
+};
+const fakeElement = (className = "") => ({
   dataset: {},
   style: {},
   className,
   children: [],
   appendChild() {},
   remove() {},
-  contains() { return false },
+  contains() {
+    return false;
+  },
   classList: { add() {}, remove() {} },
-})
-const headStyles = []
+});
+const headStyles = [];
 globalThis.document = {
   addEventListener() {},
   removeEventListener() {},
-  querySelector() { return null },
-  querySelectorAll() { return [] },
+  querySelector() {
+    return null;
+  },
+  querySelectorAll() {
+    return [];
+  },
   createElement: (tag) => {
-    if (tag === 'style') {
-      const el = fakeElement()
-      headStyles.push(el)
-      return el
+    if (tag === "style") {
+      const el = fakeElement();
+      headStyles.push(el);
+      return el;
     }
-    return fakeElement()
+    return fakeElement();
   },
   head: { appendChild() {} },
   body: { appendChild() {} },
   dispatchEvent() {},
-}
-globalThis.MutationObserver = class { observe() {} disconnect() {} }
-globalThis.confirm = () => true
+};
+globalThis.MutationObserver = class {
+  observe() {}
+  disconnect() {}
+};
+globalThis.confirm = () => true;
 
 // --- minimal module stubs -------------------------------------------------
 function makeElement(type, props, ...children) {
-  return { type, props: { ...(props ?? {}), children: children.length > 0 ? children : undefined } }
+  return {
+    type,
+    props: {
+      ...(props ?? {}),
+      children: children.length > 0 ? children : undefined,
+    },
+  };
 }
 const stubReact = {
   Component: class Component {
     constructor(props) {
-      this.props = props
+      this.props = props;
     }
   },
   createElement: makeElement,
   useState: (initial) => {
-    let value = initial
-    return [value, (next) => {
-      value = typeof next === 'function' ? next(value) : next
-    }]
+    let value = initial;
+    return [
+      value,
+      (next) => {
+        value = typeof next === "function" ? next(value) : next;
+      },
+    ];
   },
   useEffect: () => {},
   useMemo: (fn) => fn(),
-  useId: () => 'smoke-id',
+  useId: () => "smoke-id",
   useRef: (initial) => ({ current: initial }),
   useSyncExternalStore: () => null,
-}
+};
 const stubJsxRuntime = {
   jsx: makeElement,
   jsxs: makeElement,
-  Fragment: Symbol('Fragment'),
-}
+  Fragment: Symbol("Fragment"),
+};
 const requireStub = (name) => {
-  if (name === 'react') return stubReact
-  if (name === 'react/jsx-runtime') return stubJsxRuntime
-  if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}
-  throw new Error(`unexpected require: ${name}`)
-}
+  if (name === "react") return stubReact;
+  if (name === "react/jsx-runtime") return stubJsxRuntime;
+  if (name === "@deepseek-ai/dsh-client-ui-primitives") return {};
+  throw new Error(`unexpected require: ${name}`);
+};
 
 // --- host config API stub --------------------------------------------------
-let servedConfig = { enabled: true }
+let servedConfig = { enabled: true };
 globalThis.fetch = async (url, options) => {
-  const path = String(url).split('?')[0]
-  if (path === '/api/desktop-git/config') {
-    if (options?.method === 'POST') return { ok: true }
-    return { ok: true, json: async () => servedConfig }
+  const path = String(url).split("?")[0];
+  if (path === "/api/desktop-git/config") {
+    if (options?.method === "POST") return { ok: true };
+    return { ok: true, json: async () => servedConfig };
   }
-  throw new Error(`unexpected fetch: ${url}`)
-}
+  throw new Error(`unexpected fetch: ${url}`);
+};
 
 // --- cordis ctx stub -------------------------------------------------------
-const registered = []
+const registered = [];
 // 假 workbench 服务：记录 tab 注册，disposer 真实移除（收敛语义）。
-const tabs = []
+const tabs = [];
 const fakeWorkbench = {
   registerTab(descriptor) {
-    tabs.push(descriptor)
+    tabs.push(descriptor);
     return () => {
-      const i = tabs.indexOf(descriptor)
-      if (i >= 0) tabs.splice(i, 1)
-    }
+      const i = tabs.indexOf(descriptor);
+      if (i >= 0) tabs.splice(i, 1);
+    };
   },
   registerViewer() {
-    return () => {}
+    return () => {};
   },
   openFile() {},
   activateTab() {},
-}
+};
 // 记录 sessions.list 订阅回调：模拟 AI 对话期间官方高频通知（投影/任务帧）。
-let listSubscriber = null
-let mockCurrent = 's1'
+let listSubscriber = null;
+let mockCurrent = "s1";
 const sessionsStub = {
   list: {
     getSnapshot: () => ({
       current: mockCurrent,
-      items: [{ id: 's1' }],
-      byId: { s1: { cwd: 'C:\\work\\demo' } },
+      items: [{ id: "s1" }],
+      byId: { s1: { cwd: "C:\\work\\demo" } },
     }),
     subscribe: (fn) => {
-      listSubscriber = fn
+      listSubscriber = fn;
       return () => {
-        listSubscriber = null
-      }
+        listSubscriber = null;
+      };
     },
   },
-}
+};
 const ctx = {
   locale: {
     bind: () => (key) => key,
@@ -138,89 +156,102 @@ const ctx = {
   },
   slots: {
     register(options, component) {
-      return { options, component, inject: () => options.inject() }
+      return { options, component, inject: () => options.inject() };
     },
     inject(name, factory) {
-      const entry = factory()
-      registered.push({ name, entry })
-      return () => {}
+      const entry = factory();
+      registered.push({ name, entry });
+      return () => {};
     },
   },
   effect(fn) {
-    const result = fn()
-    return typeof result === 'function' ? result : () => {}
+    const result = fn();
+    return typeof result === "function" ? result : () => {};
   },
   provide() {
-    return () => {}
+    return () => {};
   },
   get(name) {
-    if (name === 'desktop.workbench') return fakeWorkbench
-    if (name === 'sessions') return sessionsStub
-    return undefined
+    if (name === "desktop.workbench") return fakeWorkbench;
+    if (name === "sessions") return sessionsStub;
+    return undefined;
   },
-}
+};
 
 // --- load the bundle -------------------------------------------------------
 const source = readFileSync(
-  new URL('../plugins/dsh-desktop-git/lib/client.js', import.meta.url),
-  'utf8',
-)
-;(0, eval)(source)
-if (loaded.length !== 1) throw new Error(`bundle should register exactly one loader entry, got ${loaded.length}`)
-const entry = loaded[0]
-if (entry.id !== 'dsh-desktop-git') throw new Error(`unexpected loader id: ${entry.id}`)
-const moduleExports = entry.factory(requireStub)
-if (typeof moduleExports.apply !== 'function') throw new Error('apply export missing')
-if (!Array.isArray(moduleExports.inject)) throw new Error('inject export missing')
+  new URL("../plugins/dsh-desktop-git/lib/client.js", import.meta.url),
+  "utf8",
+);
+(0, eval)(source);
+if (loaded.length !== 1)
+  throw new Error(
+    `bundle should register exactly one loader entry, got ${loaded.length}`,
+  );
+const entry = loaded[0];
+if (entry.id !== "dsh-desktop-git")
+  throw new Error(`unexpected loader id: ${entry.id}`);
+const moduleExports = entry.factory(requireStub);
+if (typeof moduleExports.apply !== "function")
+  throw new Error("apply export missing");
+if (!Array.isArray(moduleExports.inject))
+  throw new Error("inject export missing");
 
 // --- run apply -------------------------------------------------------------
-moduleExports.apply(ctx)
+moduleExports.apply(ctx);
 
 // Feature card registered (order 30).
-const card = registered.find((r) => r.name === 'desktop.features.item')
-if (!card) throw new Error('desktop.features.item entry missing')
-if (card.entry.options?.id !== 'git') throw new Error(`card id wrong: ${card.entry.options?.id}`)
-if (card.entry.options?.order !== 30) throw new Error(`card order wrong: ${card.entry.options?.order}`)
-const face = card.entry.inject()
-if (typeof face?.load !== 'function' || typeof face?.save !== 'function') {
-  throw new Error('card data interface incomplete')
+const card = registered.find((r) => r.name === "desktop.features.item");
+if (!card) throw new Error("desktop.features.item entry missing");
+if (card.entry.options?.id !== "git")
+  throw new Error(`card id wrong: ${card.entry.options?.id}`);
+if (card.entry.options?.order !== 30)
+  throw new Error(`card order wrong: ${card.entry.options?.order}`);
+const face = card.entry.inject();
+if (typeof face?.load !== "function" || typeof face?.save !== "function") {
+  throw new Error("card data interface incomplete");
 }
-if (await face.load() !== true) throw new Error('face.load should resolve true')
+if ((await face.load()) !== true)
+  throw new Error("face.load should resolve true");
 
 // 等配置收敛（默认全开 → 真实配置到达 → dispose + 重装），断言取最后一组。
-await new Promise((resolve) => setTimeout(resolve, 10))
+await new Promise((resolve) => setTimeout(resolve, 10));
 
 // Git tab registered into the workbench（主页签栏只挂功能页签）。
-const tab = tabs.find((t) => t.id === 'git')
-if (!tab) throw new Error('git tab not registered')
-if (tab.order !== 30) throw new Error(`git tab order wrong: ${tab.order}`)
-if (typeof tab.icon !== 'function') throw new Error('git tab icon missing')
-if (typeof tab.component !== 'function') throw new Error('git tab component missing')
+const tab = tabs.find((t) => t.id === "git");
+if (!tab) throw new Error("git tab not registered");
+if (tab.order !== 30) throw new Error(`git tab order wrong: ${tab.order}`);
+if (typeof tab.icon !== "function") throw new Error("git tab icon missing");
+if (typeof tab.component !== "function")
+  throw new Error("git tab component missing");
 
 // AI 对话期间官方 sessions.list 因投影/任务帧高频通知（快照本身不比较），
 // current/cwd 未变时 store 必须幂等（不重发、面板不被高频重渲染——闪烁
 // 根因回归保护）。
-if (typeof listSubscriber !== 'function') throw new Error('sessions subscriber not registered')
-for (let i = 0; i < 20; i += 1) listSubscriber()
+if (typeof listSubscriber !== "function")
+  throw new Error("sessions subscriber not registered");
+for (let i = 0; i < 20; i += 1) listSubscriber();
 
 // 会话真正切换时订阅仍正常处理（current 变化 → 不抛错）。
-mockCurrent = 's2'
-listSubscriber()
-mockCurrent = 's1'
-listSubscriber()
+mockCurrent = "s2";
+listSubscriber();
+mockCurrent = "s1";
+listSubscriber();
 
 // 禁用态收敛：不注册任何 tab。
-servedConfig = { enabled: false }
-loaded.length = 0
-headStyles.length = 0
-tabs.length = 0
-registered.length = 0
-;(0, eval)(source)
-const freshExports = loaded[0].factory(requireStub)
-freshExports.apply(ctx)
-await new Promise((resolve) => setTimeout(resolve, 10))
+servedConfig = { enabled: false };
+loaded.length = 0;
+headStyles.length = 0;
+tabs.length = 0;
+registered.length = 0;
+(0, eval)(source);
+const freshExports = loaded[0].factory(requireStub);
+freshExports.apply(ctx);
+await new Promise((resolve) => setTimeout(resolve, 10));
 if (tabs.length !== 0) {
-  throw new Error(`disabled config should register nothing, got tabs=${tabs.length}`)
+  throw new Error(
+    `disabled config should register nothing, got tabs=${tabs.length}`,
+  );
 }
 
-console.log('git client smoke test: all assertions passed')
+console.log("git client smoke test: all assertions passed");

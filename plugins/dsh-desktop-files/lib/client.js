@@ -9,11 +9,9 @@
  *   - 目录树 / 文本 / 媒体 / HTML 全部经 host 端 /api/desktop-files/* 接口，
  *     由 host 按会话 cwd 白名单校验（本 client 只负责 UI 与请求拼接）；
  *   - 当前会话 id / cwd 经模块级 store 维护（跟随 sessions.list）；
- *   - 打开的文件（子页签列表 + 激活项）在插件内模块级 store 维护：
- *     目录树点击与 openPath 拦截共用，FilesPanel 订阅渲染；
- *   - 拦截官方 ctx.workspaces.openPath（工具行路径 / 生成文件行 / 正文
- *     文件提及的唯一打开入口）→ 解析为绝对路径 → 打开子页签并激活
- *     「文件」功能页签。
+ *   - 打开的文件（子页签列表 + 激活项）在插件内模块级 store 维护，
+ *     由目录树和工作台动作驱动；
+ *   - 不替换官方服务方法；系统打开操作复用 ctx.workspaces.openPath。
  */
 window.__ModuleLoader__.load({
   id: "dsh-desktop-files",
@@ -126,19 +124,6 @@ window.__ModuleLoader__.load({
       jsx("path", { d: "M18 6 6 18" }),
       jsx("path", { d: "m6 6 12 12" }),
     ]);
-    const FolderSearchIcon = makeLucideIcon([
-      jsx("path", {
-        d: "M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1",
-      }),
-      jsx("path", { d: "m21 21-1.9-1.9" }),
-      jsx("circle", { cx: 17, cy: 17, r: 3 }),
-    ]);
-    const WrapTextIcon = makeLucideIcon([
-      jsx("path", { d: "m16 16-3 3 3 3" }),
-      jsx("path", { d: "M3 12h14.5a1 1 0 0 1 0 7H13" }),
-      jsx("path", { d: "M3 19h6" }),
-      jsx("path", { d: "M3 5h18" }),
-    ]);
     const FileVideoIcon = makeLucideIcon([
       jsx("path", {
         d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
@@ -209,8 +194,6 @@ window.__ModuleLoader__.load({
     const TREE_URL = "/api/desktop-files/tree";
     const TEXT_URL = "/api/desktop-files/text";
     const FILE_URL = "/api/desktop-files/file";
-    const REVEAL_URL = "/api/desktop-files/reveal";
-    const OPEN_EXTERNAL_URL = "/api/desktop-files/open-external";
     /** workbench / sessions 服务未就绪时的重试上限与间隔。 */
     const ddffRetryMs = 500;
     const ddffRetryLimit = 20;
@@ -224,7 +207,6 @@ window.__ModuleLoader__.load({
     const PREF_URL = "/api/desktop-workbench/prefs";
     const PREF_TREE_COLLAPSED = "files.treeCollapsed";
     const PREF_TREE_WIDTH = "files.treeWidth";
-    const PREF_WRAP = "files.wrapMode";
     const ddffPrefSaveDebounceMs = 400;
 
     /** 读取全局偏好：失败回退空对象。 */
@@ -284,7 +266,7 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /** 打开的文件子页签 store（目录树与 openPath 拦截共用）。 */
+    /** 打开的文件子页签 store（目录树与工作台动作共用）。 */
     const filesStore = {
       files: [], // [{ path, viewerId }]
       active: null,
@@ -410,7 +392,7 @@ window.__ModuleLoader__.load({
       return parent.replace(/[\\/]+$/, "") + "/" + name;
     }
 
-    /** 把 openPath 给的路径解析为绝对路径（相对路径基于会话 cwd）。 */
+    /** 把工作区相对路径解析为绝对路径（相对路径基于会话 cwd）。 */
     function ddffResolveAbsolute(path) {
       if (typeof path !== "string" || path.length === 0) return path;
       if (path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path)) return path;
@@ -475,30 +457,22 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 在系统文件管理器中打开文件所在目录：host 端用官方同款命令
-     * （powershell Invoke-Item）执行。返回 HTTP 状态码（网络错误 → 0）。
+     * 用官方 workspaces 服务交给系统默认应用打开文件。
+     * 保留 200 / 0 返回约定，便于现有按钮显示统一反馈。
      */
-    function revealInExplorer(path) {
-      return fetch(REVEAL_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session: ddffStore.sessionId, path }),
-      })
-        .then((res) => res.status)
-        .catch(() => 0);
-    }
-
-    /**
-     * 用系统默认应用打开文件（无法预览的文件 → 用户的 Word / Excel 等）。
-     * 返回 HTTP 状态码（网络错误 → 0）。
-     */
-    function openExternal(path) {
-      return fetch(OPEN_EXTERNAL_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session: ddffStore.sessionId, path }),
-      })
-        .then((res) => res.status)
+    function openExternal(ctx, path) {
+      let workspaces;
+      try {
+        workspaces = ctx.get("workspaces");
+      } catch {
+        workspaces = void 0;
+      }
+      if (workspaces === void 0 || typeof workspaces.openPath !== "function") {
+        return Promise.resolve(0);
+      }
+      return Promise.resolve()
+        .then(() => workspaces.openPath(ddffResolveAbsolute(path)))
+        .then(() => 200)
         .catch(() => 0);
     }
     //#endregion
@@ -518,16 +492,9 @@ window.__ModuleLoader__.load({
       ".ddff_body{flex:1;min-height:0;display:flex;flex-direction:row}" +
       // 左：预览区。
       ".ddff_main{flex:1;min-width:0;display:flex;flex-direction:column}" +
-      // 预览区顶部路径栏：相对 cwd 路径（等宽小字，超出省略）+
-      // 右侧「在资源管理器中显示」按钮。
+      // 预览区顶部路径栏：相对 cwd 路径（等宽小字，超出省略）。
       ".ddff_pathBar{flex:none;display:flex;align-items:center;gap:4px;padding:2px 8px 2px 16px;background:var(--dsw-alias-bg-base);border-bottom:1px solid var(--dsw-alias-border-l2)}" +
       ".ddff_pathText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace)}" +
-      ".ddff_revealBtn{appearance:none;flex:none;width:22px;height:22px;border:0;border-radius:6px;background:0 0;color:var(--dsw-alias-label-tertiary);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}" +
-      ".ddff_revealBtn:hover:not(:disabled),.ddff_revealBtn:focus-visible{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}" +
-      ".ddff_revealBtn:disabled{opacity:.5;cursor:default}" +
-      // 换行激活态：品牌色高亮。
-      ".ddff_toolActive{color:var(--dsw-alias-brand-primary)}" +
-      ".ddff_revealError{flex:none;font-size:11px;line-height:16px;color:var(--dsw-static-red-600)}" +
       // 空状态里「用系统应用打开」按钮与失败提示。
       ".ddff_openBtn{appearance:none;margin-top:10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:6px 18px;font:inherit;font-size:13px;line-height:18px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);cursor:pointer}" +
       ".ddff_openBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}" +
@@ -565,19 +532,6 @@ window.__ModuleLoader__.load({
       // 文本类渲染（Markdown / JSON）的内边距容器；官方渲染组件自带
       // 主题样式（md-code-block / markdown / json 类）。
       ".ddff_rendered{padding:12px 16px}" +
-      // ReadBlock 样式覆盖：官方 css-module（hash 类）在此环境生效，自带
-      // read 布局（外框背景/圆角、banner、body 内部横向滚动、行号右对齐
-      // 宽列）。这里按固定 DOM 结构只保留「行号 + 代码」的内部渲染效果：
-      // 根块透明铺满（无框）、banner 隐藏、body 滚动交给外层预览区（横向
-      // 滚动条固定在预览区底部）、行号左对齐窄列、sticky 固定且背景与
-      // 代码区（面板背景）一致。
-      ".ddff_read{margin:0!important;background:transparent!important;border-radius:0!important}" +
-      ".ddff_read>div:first-child{display:none!important}" +
-      ".ddff_read>div:last-child{padding:8px 0;overflow:visible!important}" +
-      ".ddff_read>div:last-child>div>span:first-child{flex:none;position:sticky;left:0;width:2.5em;text-align:left;padding:0 0.5em 0 12px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-base);-webkit-user-select:none;user-select:none}" +
-      ".ddff_read>div:last-child>button{padding:4px 14px}" +
-      // 自动换行：长行折行显示（覆盖 ReadBlock 行内容的 white-space:pre）。
-      ".ddff_previewWrap .ddff_read>div:last-child>div>span:last-child{white-space:pre-wrap;word-break:break-word}" +
       ".ddff_imgWrap{flex:1;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none}" +
       ".ddff_imgWrap:active{cursor:grabbing}" +
       ".ddff_img{display:block;max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;user-select:none;-webkit-user-drag:none}" +
@@ -892,19 +846,14 @@ window.__ModuleLoader__.load({
       );
       const [loading, setLoading] = react.useState(null); // 正在加载的目录
       const [fatal, setFatal] = react.useState(null);
-      // 资源管理器显示失败反馈（短暂显示后自动消失）+ 防连点。
-      const [revealError, setRevealError] = react.useState(false);
-      const revealErrorTimer = react.useRef(null);
-      const [revealPending, setRevealPending] = react.useState(false);
       // 系统应用打开失败反馈（短暂显示后自动消失）+ 防连点。
       const [openError, setOpenError] = react.useState(false);
       const openErrorTimer = react.useRef(null);
       const [openPending, setOpenPending] = react.useState(false);
-      // 目录树隐藏状态 + 目录树宽度 + 代码自动换行：host 端 prefs 持久化
+      // 目录树隐藏状态 + 目录树宽度：host 端 prefs 持久化
       // （后端端口每次启动变化，localStorage 跨重启失效；host 端文档
       // 原子写入，与工作台布局同文件）。
       const [treeCollapsed, setTreeCollapsed] = react.useState(false);
-      const [wrapMode, setWrapMode] = react.useState(false);
       // 挂载时应用已保存偏好（异步：先默认值渲染，到达后收敛）。
       react.useEffect(() => {
         let current = true;
@@ -912,9 +861,6 @@ window.__ModuleLoader__.load({
           if (current) {
             if (typeof prefs[PREF_TREE_COLLAPSED] === "boolean") {
               setTreeCollapsed(prefs[PREF_TREE_COLLAPSED]);
-            }
-            if (typeof prefs[PREF_WRAP] === "boolean") {
-              setWrapMode(prefs[PREF_WRAP]);
             }
           }
         });
@@ -936,9 +882,6 @@ window.__ModuleLoader__.load({
       react.useEffect(() => {
         schedulePrefSave({ [PREF_TREE_COLLAPSED]: treeCollapsed });
       }, [treeCollapsed]);
-      react.useEffect(() => {
-        schedulePrefSave({ [PREF_WRAP]: wrapMode });
-      }, [wrapMode]);
       react.useEffect(
         () => () => {
           if (prefsTimer.current !== null) {
@@ -1221,7 +1164,7 @@ window.__ModuleLoader__.load({
                     disabled: openPending,
                     onClick: () => {
                       setOpenPending(true);
-                      openExternal(activeFile.path)
+                      openExternal(ctx, activeFile.path)
                         .then((status) => {
                           if (status !== 200) {
                             setOpenError(status);
@@ -1363,7 +1306,7 @@ window.__ModuleLoader__.load({
                 className: "ddff_main",
                 children: [
                   // 路径栏：当前打开文件的路径（以会话 cwd 为根；
-                  // 悬停显示绝对路径）+ 资源管理器显示按钮。
+                  // 悬停显示绝对路径）。
                   activeFile !== null
                     ? jsxs("div", {
                         className: "ddff_pathBar",
@@ -1373,57 +1316,11 @@ window.__ModuleLoader__.load({
                             title: activeFile.path,
                             children: ddffRelativeToCwd(activeFile.path),
                           }),
-                          revealError
-                            ? jsx("span", {
-                                className: "ddff_revealError",
-                                children:
-                                  t("panel.revealFailed") +
-                                  (revealError ? " (" + revealError + ")" : ""),
-                              })
-                            : null,
-                          jsx("button", {
-                            type: "button",
-                            className: "ddff_revealBtn",
-                            disabled: revealPending,
-                            title: t("panel.revealInExplorer"),
-                            "aria-label": t("panel.revealInExplorer"),
-                            onClick: () => {
-                              setRevealPending(true);
-                              revealInExplorer(activeFile.path)
-                                .then((status) => {
-                                  if (status !== 200) {
-                                    setRevealError(status);
-                                    if (revealErrorTimer.current !== null) {
-                                      clearTimeout(revealErrorTimer.current);
-                                    }
-                                    revealErrorTimer.current = window.setTimeout(
-                                      () => setRevealError(false),
-                                      2500,
-                                    );
-                                  }
-                                })
-                                .finally(() => setRevealPending(false));
-                            },
-                            children: jsx(FolderSearchIcon, { size: 16 }),
-                          }),
-                          // 自动换行切换：代码预览长行折行显示。
-                          jsx("button", {
-                            type: "button",
-                            className: wrapMode
-                              ? "ddff_revealBtn ddff_toolActive"
-                              : "ddff_revealBtn",
-                            title: t("panel.toggleWrap"),
-                            "aria-label": t("panel.toggleWrap"),
-                            onClick: () => setWrapMode((value) => !value),
-                            children: jsx(WrapTextIcon, { size: 16 }),
-                          }),
                         ],
                       })
                     : null,
                   jsx("div", {
-                    className: wrapMode
-                      ? "ddff_preview ddff_previewWrap"
-                      : "ddff_preview",
+                    className: "ddff_preview",
                     children: preview,
                   }),
                 ],
@@ -1484,14 +1381,11 @@ window.__ModuleLoader__.load({
       "panel.emptyTitle": "暂无工作区目录",
       "panel.emptyHint": "打开工作区后，即可在这里浏览与预览文件",
       "panel.hintTitle": "没有打开的文件",
-      "panel.hint": "点击右侧目录树中的文件，或点击对话里的文件链接，预览会在这里以页签形式打开",
+      "panel.hint": "点击右侧目录树中的文件，预览会在这里以页签形式打开",
       "panel.toggleTree": "显示 / 隐藏目录树",
       "panel.refresh": "刷新",
-      "panel.revealInExplorer": "在资源管理器中显示",
-      "panel.revealFailed": "打开失败",
       "panel.openExternal": "用系统应用打开",
       "panel.openExternalFailed": "打开失败",
-      "panel.toggleWrap": "自动换行：长行折行显示",
       "panel.loadFailed": "读取目录失败",
       "panel.closeTab": "关闭文件页签",
       "viewer.loading": "正在读取…",
@@ -1507,14 +1401,11 @@ window.__ModuleLoader__.load({
       "panel.emptyHint": "Open a workspace to browse and preview files here",
       "panel.hintTitle": "No open files",
       "panel.hint":
-        "Click a file in the tree on the right, or a file link in the conversation; previews open here as tabs",
+        "Click a file in the tree on the right; previews open here as tabs",
       "panel.toggleTree": "Show / hide directory tree",
       "panel.refresh": "Refresh",
-      "panel.revealInExplorer": "Reveal in Explorer",
-      "panel.revealFailed": "Reveal failed",
       "panel.openExternal": "Open in system app",
       "panel.openExternalFailed": "Failed to open",
-      "panel.toggleWrap": "Word wrap: wrap long lines",
       "panel.loadFailed": "Failed to read directory",
       "panel.closeTab": "Close file tab",
       "viewer.loading": "Loading…",
@@ -1547,7 +1438,11 @@ window.__ModuleLoader__.load({
             locale: NS,
             inject: () => ({
               load: () => loadFilesConfig().then((config) => config.enabled),
-              save: (enabled) => saveFilesConfig(enabled),
+              save: async (enabled) => {
+                const accepted = await saveFilesConfig(enabled);
+                if (accepted) applyConfig({ enabled });
+                return accepted;
+              },
               title: t("feature.title"),
               description: t("feature.description"),
             }),
@@ -1657,38 +1552,17 @@ window.__ModuleLoader__.load({
             component: FilesPanelWithT,
           }),
         );
-
-        // 拦截官方唯一文件打开入口 ctx.workspaces.openPath：点击会话里的
-        // 文件链接（工具行路径 / 生成文件行 / 正文文件提及）→ 在「文件」
-        // 页签内分页打开并激活该页签，而不是交给宿主 OS。
-        // **选择性拦截**：只有匹配到预览器的文件才进页签；目录 / 未知
-        // 类型放行官方实现——否则会连右键菜单「在资源管理器中打开」
-        // （传目录）一起劫持。包装与恢复语义同 better-sidebar。
-        let workspaces;
-        try {
-          workspaces = ctx.get("workspaces");
-        } catch {
-          workspaces = void 0;
-        }
-        if (workspaces !== void 0 && typeof workspaces.openPath === "function") {
-          const originalOpenPath = workspaces.openPath;
-          workspaces.openPath = (path) => {
-            const absolute = ddffResolveAbsolute(path);
-            const viewerId = matchViewerId(absolute);
-            if (viewerId === null) {
-              // 目录 / 无可预览类型：放行官方实现（如右键菜单打开工作区）。
-              // 与 better-sidebar 同款：.call 保留 this——官方方法体依赖
-              // workspaces 服务上下文，裸调会内部报错。
-              return originalOpenPath.call(workspaces, path);
-            }
-            filesStore.open(absolute, viewerId);
-            // 激活「文件」功能页签，让预览可见。
-            workbench.activateTab("files");
-            return Promise.resolve();
-          };
-          disposers.push(() => {
-            workspaces.openPath = originalOpenPath;
-          });
+        // 同一批预览器也通过工作台公开契约注册，其他插件可调用
+        // workbench.openFile，而无需了解 FilesPanel 的内部 store。
+        for (const viewer of FILES_VIEWERS) {
+          const ViewerWithT = (props) =>
+            createElement(viewer.component, { ...props, t });
+          disposers.push(
+            workbench.registerViewer({
+              ...viewer,
+              component: ViewerWithT,
+            }),
+          );
         }
       };
       install();

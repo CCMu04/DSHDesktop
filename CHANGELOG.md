@@ -17,6 +17,8 @@
 - **官方 DSH 运行时升级 0.1.0-rc.8 → 0.1.1-rc.2**：同步获得 DeepSeek 视觉模型更新、Files API 图片上传与复用、按模型要求自动缩放和格式转换、Markdown 表格与交互优化，以及上游安全修复。
 - **桌面 runtime 根依赖更新**：全部显式 `@deepseek-ai/dsh*` 包锁定到 0.1.1-rc.2，并补充新版 pi-ai adapter 所需的 `@deepseek-ai/dsh-authorization`；打包后端继续使用 Node.js 24.18.1。
 - **内置插件 runtime exports 扩展**：除 `@deepseek-ai` 外，部署期也向内置宿主插件暴露官方 adapter 使用的 `@earendil-works` scope，不在插件目录复制依赖。
+- **九插件规范化整改**：所有正式插件统一采用固定 README 契约、host/client 测试、逻辑分区和分发一致性门禁；检查器会阻止 hash 类选择器、官方 DOM 根劫持、`!important`、服务方法替换与 localStorage 持久化回归。
+- **Workbench 改用官方扩展面**：右侧工作台从修改 ConversationRoot Grid 迁移到 `shell.overlay`，开合按钮继续使用 `conversation.session.header.utilities`，不再查询或改写官方对话 DOM。
 
 ### 修复
 
@@ -24,6 +26,14 @@
 - **原生 OpenCode / OpenCode Go 刷新仍返回旧目录**：官方 discovery 对 pi-ai 已知 provider 会直接返回安装时 catalog；插件现在只对两个明确 route 绕过该短路并请求实时 `/models`。
 - **采用新模型时保存报 `needs an api`**：目录外候选在进入官方设置写路径前补齐逐模型协议，保留同一路由中 `openai-responses`、`openai-completions`、Anthropic 与 Google 模型各自的 wire protocol。
 - **Models.dev 不可达导致刷新失败**：辅助元数据网络失败不再覆盖已成功的 OpenCode listing；API key、Authorization header 和 credential store 内容均不进入日志或持久化元数据。
+- **功能增强局部失败**：子插件开关改为逐项加载和 `Promise.allSettled` 保存，只提交变更项；失败行不再阻断其他插件，成功后无需刷新页面。
+- **文件插件越界接管**：删除对 `workspaces.openPath` 的运行时替换以及自建系统打开路由；六类 viewer 全部注册进工作台公开服务，未知类型只调用官方打开服务。
+- **更新缓存误报**：过期缓存兜底增加 `fromCache` 标记，网络失败时明确提示缓存结果，不再误报“已是最新版本”；同时删除依赖官方 CSS-module hash 类名的侧栏布局覆盖。
+
+### 移除
+
+- **`dsh-desktop-ui`**：新版 DSH 已原生提供会话日志导出等能力，剩余功能依赖 hash 类、URL hash 与私有 DOM 的视觉覆盖，维护成本和升级风险高于价值。
+- **`dsh-desktop-browser`**：未进入正式分发且功能未完成；与官方 Web 工具能力重叠，额外 WebContentsView 控制面带来不必要的安全和维护负担。
 
 ## v0.1.0-rc.8.6.8 — 2026-08-21
 

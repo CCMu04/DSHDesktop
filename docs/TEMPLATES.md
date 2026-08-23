@@ -11,7 +11,7 @@
 
 ## README.md 模板
 
-````markdown
+```markdown
 # DSH Dock
 
 > 面向 Windows 的非官方 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 桌面客户端。不修改官方源码，直接运行并呈现官方 Web UI。
@@ -51,11 +51,11 @@
 ## 声明
 
 （非官方封装声明与许可链接）
-````
+```
 
 ## CHANGELOG.md 模板
 
-````markdown
+```markdown
 # 更新日志
 
 本文件记录 DSH Dock 各版本的变更，新版本在上。格式固定为：版本标题（`## v<版本号> — <日期>`）+ 分类小节（新增 / 修复 / 变更 / 移除）。模板见 [docs/TEMPLATES.md](docs/TEMPLATES.md)。
@@ -79,13 +79,13 @@
 ### 移除
 
 - ...
-````
+```
 
 分类小节按需使用：没有对应内容的分类可以不写；分类出现顺序固定为 新增 → 修复 → 变更 → 移除。
 
 ## RELEASE_NOTES.md 模板
 
-````markdown
+```markdown
 # DSH Dock v<版本号> 预览版
 
 <一句话版本简介>
@@ -113,13 +113,13 @@
 - [README.md](https://github.com/CCMu04/DSHDesktop/blob/main/README.md)：项目介绍、下载安装与构建说明
 - [CHANGELOG.md](https://github.com/CCMu04/DSHDesktop/blob/main/CHANGELOG.md)：全部版本变更记录
 - [docs/TEMPLATES.md](https://github.com/CCMu04/DSHDesktop/blob/main/docs/TEMPLATES.md)：文档格式模板
-````
+```
 
 该文件会原文作为 GitHub Release 备注发布，只写与当前版本相关的内容；「相关文档」小节保持固定不变。
 
 ## THIRD_PARTY_NOTICES.md 模板
 
-````markdown
+```markdown
 # 第三方声明
 
 DSH Dock 下载或打包了第三方维护的软件。这些组件仍遵循其各自的开源许可。
@@ -135,4 +135,4 @@ DSH Dock 下载或打包了第三方维护的软件。这些组件仍遵循其�
 ## 其他依赖
 
 应用还打包了 `package.json` 与 `package-lock.json` 中声明的 Electron 与 npm 包。各包的许可文本与包元数据随安装的运行时一并提供（由各包发布者提供时）。
-````
+```

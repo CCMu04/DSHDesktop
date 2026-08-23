@@ -124,11 +124,7 @@ function writeLayoutStore(store) {
   mkdirSync(workbenchHomeDir(), { recursive: true });
   const target = layoutPath();
   const temporaryPath = `${target}.${process.pid}.tmp`;
-  writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(store, null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(temporaryPath, `${JSON.stringify(store, null, 2)}\n`, "utf8");
   renameSync(temporaryPath, target);
 }
 
@@ -186,7 +182,11 @@ export function apply(ctx, config = {}) {
   const patchLayer =
     typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
   /** Effective framework config: defaults ← patch layer ← user overrides. */
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readConfigOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readConfigOverrides(),
+  });
 
   /** Tolerant read of the switch document (same file as the layout store). */
   function readConfigOverrides() {
@@ -253,7 +253,7 @@ export function apply(ctx, config = {}) {
           session,
           layout:
             typeof session === "string" && session.length > 0
-              ? store.layouts?.[session] ?? null
+              ? (store.layouts?.[session] ?? null)
               : null,
         });
         res.writeHead(200, {
@@ -291,7 +291,9 @@ export function apply(ctx, config = {}) {
             }
             // Size check on the raw payload before narrowing: narrowing must
             // never make an oversized body acceptable.
-            if (Buffer.byteLength(JSON.stringify(rawLayout)) > LAYOUT_MAX_BYTES) {
+            if (
+              Buffer.byteLength(JSON.stringify(rawLayout)) > LAYOUT_MAX_BYTES
+            ) {
               json(res, 400, { ok: false, error: "layout-too-large" });
               return;
             }
@@ -312,7 +314,10 @@ export function apply(ctx, config = {}) {
             // order of a plain object is preserved for string keys).
             const keys = Object.keys(layouts);
             if (keys.length > LAYOUT_MAX_SESSIONS) {
-              for (const key of keys.slice(0, keys.length - LAYOUT_MAX_SESSIONS)) {
+              for (const key of keys.slice(
+                0,
+                keys.length - LAYOUT_MAX_SESSIONS,
+              )) {
                 delete layouts[key];
               }
             }
@@ -355,16 +360,11 @@ export function apply(ctx, config = {}) {
         readJsonBody(req).then(
           (body) => {
             const rawPrefs = body?.prefs;
-            if (
-              typeof rawPrefs !== "object" ||
-              rawPrefs === null
-            ) {
+            if (typeof rawPrefs !== "object" || rawPrefs === null) {
               json(res, 400, { ok: false, error: "prefs-invalid" });
               return;
             }
-            if (
-              Buffer.byteLength(JSON.stringify(rawPrefs)) > PREFS_MAX_BYTES
-            ) {
+            if (Buffer.byteLength(JSON.stringify(rawPrefs)) > PREFS_MAX_BYTES) {
               json(res, 400, { ok: false, error: "prefs-too-large" });
               return;
             }

@@ -60,11 +60,7 @@ function writeOverrides(section) {
   mkdirSync(updatesHomeDir(), { recursive: true });
   const target = configPath();
   const temporaryPath = `${target}.${process.pid}.tmp`;
-  writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(section, null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(temporaryPath, `${JSON.stringify(section, null, 2)}\n`, "utf8");
   renameSync(temporaryPath, target);
 }
 
@@ -103,8 +99,10 @@ function writeLatestCache(body) {
     tag_name: body.tag_name.slice(0, 128),
     fetchedAt: body.fetchedAt,
   };
-  if (typeof body.html_url === "string") entry.html_url = body.html_url.slice(0, 512);
-  if (typeof body.published_at === "string") entry.published_at = body.published_at.slice(0, 64);
+  if (typeof body.html_url === "string")
+    entry.html_url = body.html_url.slice(0, 512);
+  if (typeof body.published_at === "string")
+    entry.published_at = body.published_at.slice(0, 64);
   if (typeof body.body === "string") entry.body = body.body.slice(0, 16 * 1024);
   if (Array.isArray(body.assets)) {
     entry.assets = body.assets
@@ -115,7 +113,9 @@ function writeLatestCache(body) {
           typeof a.browser_download_url === "string",
       )
       .slice(0, 32)
-      .map((a) => ({ browser_download_url: a.browser_download_url.slice(0, 512) }));
+      .map((a) => ({
+        browser_download_url: a.browser_download_url.slice(0, 512),
+      }));
   }
   mkdirSync(updatesHomeDir(), { recursive: true });
   const target = latestCachePath();
@@ -133,10 +133,8 @@ function readVersionInfo() {
   try {
     const raw = JSON.parse(readFileSync(VERSION_PATH, "utf8"));
     return {
-      currentVersion:
-        typeof raw?.version === "string" ? raw.version : null,
-      dshVersion:
-        typeof raw?.dshVersion === "string" ? raw.dshVersion : null,
+      currentVersion: typeof raw?.version === "string" ? raw.version : null,
+      dshVersion: typeof raw?.dshVersion === "string" ? raw.dshVersion : null,
     };
   } catch {
     return { currentVersion: null, dshVersion: null };
@@ -211,9 +209,14 @@ function readJsonBody(req) {
  *   /api/desktop-updates/version —— 当前桌面壳版本
  */
 export function apply(ctx, config = {}) {
-  const patchLayer = typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
+  const patchLayer =
+    typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
   /** 生效配置：默认值 ← 插件行 config ← 用户开关文档。 */
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readOverrides(),
+  });
 
   const routes = [
     {

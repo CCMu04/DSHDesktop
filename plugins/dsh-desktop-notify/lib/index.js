@@ -49,11 +49,7 @@ function writeOverrides(section) {
   mkdirSync(homeDir(), { recursive: true });
   const target = configPath();
   const temporaryPath = `${target}.${process.pid}.tmp`;
-  writeFileSync(
-    temporaryPath,
-    `${JSON.stringify(section, null, 2)}\n`,
-    "utf8",
-  );
+  writeFileSync(temporaryPath, `${JSON.stringify(section, null, 2)}\n`, "utf8");
   renameSync(temporaryPath, target);
 }
 
@@ -99,7 +95,11 @@ export function apply(ctx, config = {}) {
   const patchLayer =
     typeof config.enabled === "boolean" ? { enabled: config.enabled } : {};
   /** 生效配置：默认值 ← 插件行 config ← 用户开关文档。 */
-  const resolve = () => ({ ...DEFAULT_CONFIG, ...patchLayer, ...readOverrides() });
+  const resolve = () => ({
+    ...DEFAULT_CONFIG,
+    ...patchLayer,
+    ...readOverrides(),
+  });
 
   const route = {
     kind: "exact",

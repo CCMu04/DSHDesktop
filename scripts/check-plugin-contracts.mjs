@@ -4,6 +4,32 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PLUGIN_PREFIX = "dsh-desktop-";
 const PLUGIN_VERSION = "1.0.0";
+const README_HEADINGS = [
+  "## 目录",
+  "## 1. 架构总览",
+  "## 2. 与官方 DSH 的集成方式",
+  "## 3. 宿主 API 契约",
+  "## 4. 安全模型",
+  "## 5. 客户端行为契约",
+  "## 6. 解析 / 渲染契约",
+  "## 7. 已知缺陷与风险",
+  "## 8. 已修复缺陷",
+  "## 9. 加固建议",
+  "## 10. 维护与升级检查清单",
+];
+const FORBIDDEN_CLIENT_PATTERNS = [
+  { pattern: /\[class(?:\*|\$|\^)=/u, label: "CSS-module hash selector" },
+  { pattern: /\[data-phase(?:\]|=)/u, label: "official data-phase DOM hook" },
+  { pattern: /!important/u, label: "!important override" },
+  {
+    pattern: /\.openPath\s*=\s*(?:async\s*)?(?:\(|function|[A-Za-z_$])/u,
+    label: "workspaces.openPath replacement",
+  },
+  {
+    pattern: /localStorage\s*\.\s*(?:setItem|getItem|removeItem|clear)\s*\(/u,
+    label: "localStorage persistence",
+  },
+];
 
 function unquoteYamlScalar(value) {
   const trimmed = value.trim();
@@ -78,6 +104,7 @@ export function validatePluginDirectory(pluginDirectory) {
   const readmePath = path.join(pluginDirectory, "README.md");
   const patchPath = path.join(pluginDirectory, "cordis.patch.yml");
   const hostPath = path.join(pluginDirectory, "lib", "index.js");
+  const clientPath = path.join(pluginDirectory, "lib", "client.js");
 
   requiredFile(violations, pluginName, pluginDirectory, "package.json");
   requiredFile(violations, pluginName, pluginDirectory, "README.md");
@@ -200,6 +227,44 @@ export function validatePluginDirectory(pluginDirectory) {
     }
   }
 
+  if (existsSync(readmePath)) {
+    const source = readFileSync(readmePath, "utf8");
+    const headings = source
+      .split(/\r?\n/u)
+      .filter((line) => /^## (?:目录|\d+\.)/u.test(line));
+    if (JSON.stringify(headings) !== JSON.stringify(README_HEADINGS)) {
+      violations.push({
+        plugin: pluginName,
+        rule: "README.md must use the fixed 10-section template headings",
+      });
+    }
+  }
+
+  if (existsSync(clientPath)) {
+    const source = readFileSync(clientPath, "utf8");
+    for (const { pattern, label } of FORBIDDEN_CLIENT_PATTERNS) {
+      if (pattern.test(source)) {
+        violations.push({
+          plugin: pluginName,
+          rule: `lib/client.js must not contain ${label}`,
+        });
+      }
+    }
+  }
+
+  for (const sourcePath of [hostPath, clientPath]) {
+    if (!existsSync(sourcePath)) continue;
+    const source = readFileSync(sourcePath, "utf8");
+    const lineCount = source.split(/\r?\n/u).length;
+    const regionCount = source.match(/^\s*\/\/#region\b/gmu)?.length ?? 0;
+    if (lineCount > 600 && regionCount < 2) {
+      violations.push({
+        plugin: pluginName,
+        rule: `${path.relative(pluginDirectory, sourcePath)} exceeds 600 lines and needs logical regions or a physical split`,
+      });
+    }
+  }
+
   // Keep the paths referenced above explicit even when a manifest cannot be
   // parsed; it makes the applicable host/client exceptions data-driven.
   void readmePath;
@@ -214,7 +279,10 @@ export function pluginDirectories(repositoryRoot) {
     return [];
   return readdirSync(pluginsRoot, { withFileTypes: true })
     .filter(
-      (entry) => entry.isDirectory() && entry.name.startsWith(PLUGIN_PREFIX),
+      (entry) =>
+        entry.isDirectory() &&
+        entry.name.startsWith(PLUGIN_PREFIX) &&
+        existsSync(path.join(pluginsRoot, entry.name, "package.json")),
     )
     .map((entry) => path.join(pluginsRoot, entry.name))
     .sort((left, right) => left.localeCompare(right));
@@ -234,10 +302,51 @@ export function validateRepository(repositoryRoot) {
     };
   }
 
-  return {
-    pluginCount: directories.length,
-    violations: directories.flatMap(validatePluginDirectory),
-  };
+  const violations = directories.flatMap(validatePluginDirectory);
+  // Tests belong to the source repository, not the distributable resources
+  // directory. Enforce them only when validating a real project root.
+  if (existsSync(path.join(repositoryRoot, "package.json"))) {
+    const testRoot = path.join(repositoryRoot, "test");
+    for (const directory of directories) {
+      const pluginName = path.basename(directory);
+      const suffix = pluginName.slice(PLUGIN_PREFIX.length);
+      let manifest;
+      try {
+        manifest = JSON.parse(
+          readFileSync(path.join(directory, "package.json"), "utf8"),
+        );
+      } catch {
+        continue;
+      }
+      const hostFile = path.join(directory, "lib", "index.js");
+      const hostSource = existsSync(hostFile)
+        ? readFileSync(hostFile, "utf8")
+        : "";
+      const combinedTest = path.join(testRoot, `desktop-${suffix}.test.mjs`);
+      if (
+        manifest.dsh?.client !== undefined &&
+        !existsSync(combinedTest) &&
+        !existsSync(path.join(testRoot, `desktop-${suffix}-client.test.mjs`))
+      ) {
+        violations.push({
+          plugin: pluginName,
+          rule: `client test must exist for desktop-${suffix}`,
+        });
+      }
+      if (
+        hostSource.includes("webServer") &&
+        !existsSync(combinedTest) &&
+        !existsSync(path.join(testRoot, `desktop-${suffix}-config.test.mjs`))
+      ) {
+        violations.push({
+          plugin: pluginName,
+          rule: `host config test must exist for desktop-${suffix}`,
+        });
+      }
+    }
+  }
+
+  return { pluginCount: directories.length, violations };
 }
 
 export function runPluginContractCheck(repositoryRoot, output = console) {

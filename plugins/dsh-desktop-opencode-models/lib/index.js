@@ -20,6 +20,8 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+//#region 常量、规范化、元数据与发现逻辑
+
 export const name = "dsh-desktop-opencode-models";
 export const inject = piAiInject;
 export const SETTINGS_NAMESPACE = "llm-pi-ai";
@@ -726,6 +728,9 @@ function createContextFacade(ctx, { additions, onMetadata } = {}) {
 }
 
 /** Run the unmodified official adapter plugin inside the decorated context. */
+//#endregion
+
+//#region Cordis 适配器生命周期
 export function apply(ctx, config = {}) {
   const additions = new Set();
   const cachePath = defaultCatalogCachePath();
@@ -762,3 +767,4 @@ export function apply(ctx, config = {}) {
   };
   return applyPiAi(createContextFacade(ctx, { additions, onMetadata }), config);
 }
+//#endregion

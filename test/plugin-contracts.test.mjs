@@ -15,7 +15,10 @@ import {
 function createPlugin(repositoryRoot, name = "dsh-desktop-example") {
   const directory = path.join(repositoryRoot, "plugins", name);
   mkdirSync(path.join(directory, "lib"), { recursive: true });
-  writeFileSync(path.join(directory, "README.md"), `# ${name}\n`);
+  writeFileSync(
+    path.join(directory, "README.md"),
+    `# ${name}\n\n## 目录\n\n## 1. 架构总览\n\n## 2. 与官方 DSH 的集成方式\n\n## 3. 宿主 API 契约\n\n## 4. 安全模型\n\n## 5. 客户端行为契约\n\n## 6. 解析 / 渲染契约\n\n## 7. 已知缺陷与风险\n\n## 8. 已修复缺陷\n\n## 9. 加固建议\n\n## 10. 维护与升级检查清单\n`,
+  );
   writeFileSync(path.join(directory, "lib", "index.js"), "export {}\n");
   writeFileSync(path.join(directory, "lib", "client.js"), "export {}\n");
   writeFileSync(
@@ -46,6 +49,11 @@ function createPlugin(repositoryRoot, name = "dsh-desktop-example") {
       2,
     )}\n`,
   );
+  mkdirSync(path.join(repositoryRoot, "test"), { recursive: true });
+  writeFileSync(
+    path.join(repositoryRoot, "test", "desktop-example-client.test.mjs"),
+    "export {}\n",
+  );
   return directory;
 }
 
@@ -56,7 +64,7 @@ test("the current repository satisfies every plugin contract", () => {
   );
   const result = validateRepository(repositoryRoot);
 
-  assert.equal(result.pluginCount, 11);
+  assert.equal(result.pluginCount, 9);
   assert.deepEqual(result.violations, []);
 });
 

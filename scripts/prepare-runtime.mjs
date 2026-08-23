@@ -1,6 +1,4 @@
-import {
-  createHash,
-} from 'node:crypto'
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -8,24 +6,27 @@ import {
   renameSync,
   rmSync,
   writeFileSync,
-} from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+} from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const shellDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const outputDirectory = path.join(shellDirectory, 'build', 'runtime')
-const archivePath = path.join(outputDirectory, 'dsh-runtime.7z')
-const archiveTempPath = `${archivePath}.tmp`
-const listPath = path.join(outputDirectory, 'runtime-files.txt')
+const shellDirectory = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
+const outputDirectory = path.join(shellDirectory, "build", "runtime");
+const archivePath = path.join(outputDirectory, "dsh-runtime.7z");
+const archiveTempPath = `${archivePath}.tmp`;
+const listPath = path.join(outputDirectory, "runtime-files.txt");
 const sevenZipPath = path.join(
   shellDirectory,
-  'node_modules',
-  '7zip-bin',
-  'win',
-  'x64',
-  '7za.exe',
-)
-const nodeModulesRoot = path.join(shellDirectory, 'node_modules')
+  "node_modules",
+  "7zip-bin",
+  "win",
+  "x64",
+  "7za.exe",
+);
+const nodeModulesRoot = path.join(shellDirectory, "node_modules");
 
 /**
  * 求 node_modules 下某个包目录的真实路径。
@@ -37,28 +38,28 @@ const nodeModulesRoot = path.join(shellDirectory, 'node_modules')
  * @returns 命中目录或 null。
  */
 function resolveDependencyDirectory(name, fromDirectory) {
-  const parts = name.split('/')
-  const lookupDirs = []
-  let cursor = fromDirectory
+  const parts = name.split("/");
+  const lookupDirs = [];
+  let cursor = fromDirectory;
   for (;;) {
-    lookupDirs.push(path.join(cursor, 'node_modules', ...parts))
-    if (path.dirname(cursor) === cursor) break
-    cursor = path.dirname(cursor)
+    lookupDirs.push(path.join(cursor, "node_modules", ...parts));
+    if (path.dirname(cursor) === cursor) break;
+    cursor = path.dirname(cursor);
   }
   for (const candidate of lookupDirs) {
-    if (existsSync(path.join(candidate, 'package.json'))) return candidate
+    if (existsSync(path.join(candidate, "package.json"))) return candidate;
   }
-  return null
+  return null;
 }
 
 /** 读一个包目录的 package.json（缺失/损坏 → null）。 */
 function readManifest(packageDirectory) {
   try {
     return JSON.parse(
-      readFileSync(path.join(packageDirectory, 'package.json'), 'utf8'),
-    )
+      readFileSync(path.join(packageDirectory, "package.json"), "utf8"),
+    );
   } catch {
-    return null
+    return null;
   }
 }
 
@@ -79,75 +80,84 @@ function readManifest(packageDirectory) {
  * 在 devDependencies 里声明 `@deepseek-ai/dsh*` 运行时包，闭包自动随之扩大。
  */
 function collectRuntimeClosure(rootNames) {
-  const pending = [...rootNames]
-  const visited = new Set()
-  const roots = []
+  const pending = [...rootNames];
+  const visited = new Set();
+  const roots = [];
   while (pending.length > 0) {
-    const name = pending.shift()
-    if (visited.has(name)) continue
-    visited.add(name)
-    const directory = resolveDependencyDirectory(name, shellDirectory)
+    const name = pending.shift();
+    if (visited.has(name)) continue;
+    visited.add(name);
+    const directory = resolveDependencyDirectory(name, shellDirectory);
     if (directory === null) {
-      console.warn(`[prepare-runtime] warning: dependency not found: ${name}`)
-      continue
+      console.warn(`[prepare-runtime] warning: dependency not found: ${name}`);
+      continue;
     }
-    roots.push(directory)
-    const manifest = readManifest(directory)
+    roots.push(directory);
+    const manifest = readManifest(directory);
     const deps = {
       ...(manifest?.dependencies ?? {}),
       ...(manifest?.optionalDependencies ?? {}),
-    }
+    };
     for (const depName of Object.keys(deps)) {
-      if (!visited.has(depName)) pending.push(depName)
+      if (!visited.has(depName)) pending.push(depName);
     }
   }
   // 去重（同一包可能被多个父包引用，只保留最上层的实例即可）。
-  return [...roots].sort((left, right) => left.length - right.length)
+  return [...roots].sort((left, right) => left.length - right.length);
 }
 
-mkdirSync(outputDirectory, { recursive: true })
-rmSync(archiveTempPath, { force: true })
+mkdirSync(outputDirectory, { recursive: true });
+rmSync(archiveTempPath, { force: true });
 
 const manifest = JSON.parse(
-  readFileSync(path.join(shellDirectory, 'package.json'), 'utf8'),
-)
+  readFileSync(path.join(shellDirectory, "package.json"), "utf8"),
+);
 const runtimeRoots = [
   ...Object.keys(manifest.dependencies ?? {}),
   ...Object.keys(manifest.devDependencies ?? {}).filter(
-    name => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'),
+    (name) =>
+      name === "@deepseek-ai/dsh" || name.startsWith("@deepseek-ai/dsh-"),
   ),
-]
-const packageRoots = collectRuntimeClosure(runtimeRoots)
+];
+const packageRoots = collectRuntimeClosure(runtimeRoots);
 
 const archiveEntries = packageRoots
-  .map(packagePath => path.relative(shellDirectory, packagePath))
-  .sort()
+  .map((packagePath) => path.relative(shellDirectory, packagePath))
+  .sort();
 
-writeFileSync(listPath, `${archiveEntries.join('\r\n')}\r\n`, 'utf8')
-const { execFileSync } = await import('node:child_process')
+writeFileSync(listPath, `${archiveEntries.join("\r\n")}\r\n`, "utf8");
+const { execFileSync } = await import("node:child_process");
 execFileSync(
   sevenZipPath,
-  ['a', '-t7z', '-mx=3', '-mmt=on', archiveTempPath, `@${listPath}`],
-  { cwd: shellDirectory, stdio: 'inherit' },
-)
-rmSync(archivePath, { force: true })
-renameSync(archiveTempPath, archivePath)
-rmSync(listPath, { force: true })
+  ["a", "-t7z", "-mx=3", "-mmt=on", archiveTempPath, `@${listPath}`],
+  { cwd: shellDirectory, stdio: "inherit" },
+);
+rmSync(archivePath, { force: true });
+renameSync(archiveTempPath, archivePath);
+rmSync(listPath, { force: true });
 
 const dshVersion = JSON.parse(
-  readFileSync(path.join(nodeModulesRoot, '@deepseek-ai', 'dsh', 'package.json'), 'utf8'),
-).version
-const archiveSha256 = createHash('sha256').update(readFileSync(archivePath)).digest('hex')
+  readFileSync(
+    path.join(nodeModulesRoot, "@deepseek-ai", "dsh", "package.json"),
+    "utf8",
+  ),
+).version;
+const archiveSha256 = createHash("sha256")
+  .update(readFileSync(archivePath))
+  .digest("hex");
 const packages = Object.fromEntries(
-  archiveEntries.map(packagePath => {
-    const packageManifest = readManifest(path.join(shellDirectory, packagePath)) ?? {}
-    return [packagePath.replaceAll('\\', '/'), packageManifest.version ?? null]
+  archiveEntries.map((packagePath) => {
+    const packageManifest =
+      readManifest(path.join(shellDirectory, packagePath)) ?? {};
+    return [packagePath.replaceAll("\\", "/"), packageManifest.version ?? null];
   }),
-)
+);
 
 writeFileSync(
-  path.join(outputDirectory, 'runtime.json'),
+  path.join(outputDirectory, "runtime.json"),
   `${JSON.stringify({ dshVersion, archiveSha256, packages }, null, 2)}\n`,
-  'utf8',
-)
-console.log(`Prepared cached DSH runtime ${dshVersion} (${archiveEntries.length} package roots).`)
+  "utf8",
+);
+console.log(
+  `Prepared cached DSH runtime ${dshVersion} (${archiveEntries.length} package roots).`,
+);
