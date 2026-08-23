@@ -19,8 +19,8 @@ jobs:
     name: build (x64)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.0.0
         with:
           node-version: 24
           cache: npm
@@ -34,7 +34,7 @@ jobs:
       # 避免 electron-builder 从 GitHub CDN 拉 Electron/工具集时在 runner 上卡死。
       - run: node scripts/electron-builder.mjs --win nsis portable --x64 --publish never
       - name: Save x64 assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.1
         with:
           name: DSH-Desktop-${{ github.run_id }}-x64
           path: |
@@ -48,9 +48,9 @@ jobs:
     needs: build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Collect preview assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.1
         with:
           pattern: DSH-Desktop-${{ github.run_id }}-*
           path: dist
