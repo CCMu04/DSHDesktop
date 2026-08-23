@@ -137,6 +137,14 @@ npm ci
 npm run dist:offline
 ```
 
+提交前运行统一质量门禁：
+
+```powershell
+npm run check
+```
+
+该命令依次执行非修改式格式检查、内置插件结构契约检查和完整测试。`npm run format` 是同一格式范围的修改式命令。格式范围当前有意限定为仓库契约、质量门禁脚本及其维护测试；历史大型源码和 `plugins/dsh-desktop-*/lib/client.js` 等 bundle 风格文件尚未统一格式，因此不纳入门禁，避免无关的大规模重排。
+
 > **下载源说明**：electron-builder 构建时需联网拉取 Electron 发行包与
 > winCodeSign/NSIS 等工具集。构建脚本在未设置环境变量时默认走 npmmirror 镜像
 > （`ELECTRON_MIRROR` / `ELECTRON_BUILDER_BINARIES_MIRROR`，GitHub 二进制被墙

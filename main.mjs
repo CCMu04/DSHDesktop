@@ -509,12 +509,8 @@ function startBackend(port, context) {
     },
   )
 
-  const appendOutput = (data) => {
-    appendBackendOutput(data)
-    logStream.write(data)
-  }
-  backendProcess.stdout.on('data', appendOutput)
-  backendProcess.stderr.on('data', appendOutput)
+  backendProcess.stdout.on('data', appendBackendOutput)
+  backendProcess.stderr.on('data', appendBackendOutput)
   backendProcess.once('error', (error) => {
     appendBackendOutput(`Backend spawn failed: ${String(error)}\n`)
     backendExitCode = 'spawn-failed'
