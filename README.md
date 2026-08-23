@@ -166,6 +166,7 @@ npm run check
 
 ## 相关文档
 
+- [CONTRIBUTING.md](CONTRIBUTING.md)：分支、开发、验证、提交与 Pull Request 工作流
 - [plugins/PLUGIN_STANDARDS.md](plugins/PLUGIN_STANDARDS.md)：内置插件开发规范与工作流（插件体系、宿主端 / 客户端契约、集成优先级、部署与生命周期、测试与发布）
 - [docs/PLUGIN-README-TEMPLATE.md](docs/PLUGIN-README-TEMPLATE.md)：插件 README 固定格式模板
 - [docs/TEMPLATES.md](docs/TEMPLATES.md)：项目文档格式模板
