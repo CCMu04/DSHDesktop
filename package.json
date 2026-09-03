@@ -64,7 +64,7 @@
     "@deepseek-ai/dsh-workflow": "0.1.1-rc.2",
     "@deepseek-ai/schemastery": "3.18.1",
     "7zip-bin": "5.2.0",
-    "electron": "43.4.0",
+    "electron": "44.0.0",
     "electron-builder": "26.15.3",
     "electron-builder-squirrel-windows": "26.15.3",
     "prettier": "^3.9.6"
