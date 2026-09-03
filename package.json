@@ -34,7 +34,7 @@
   "dependencies": {
     "@deepseek-ai/cordis-plugin-group": "1.0.1",
     "@emnapi/runtime": "1.11.3",
-    "@img/sharp-wasm32": "0.35.3",
+    "@img/sharp-wasm32": "0.35.4",
     "electron-updater": "^6.6.2",
     "pnpm": "11.22.0",
     "react": "18.3.1",
